@@ -24,7 +24,8 @@ type Config struct {
 		Architecture string `json:"architecture"`
 		UnitTest     string `json:"unitTest"`
 	} `json:"commands"`
-	Coverage struct {
+	TestResults string `json:"testResults"` // JUnit形式のXMLが出力されるフォルダ
+	Coverage    struct {
 		Line   float64 `json:"line"`
 		Report string  `json:"report"`
 	} `json:"coverage"`
@@ -84,6 +85,9 @@ func (c *Config) validate() error {
 	}
 	if c.Coverage.Line <= 0 || c.Coverage.Line > 100 {
 		errs = append(errs, errors.New("coverage.line は0より大きく100以下にしてください"))
+	}
+	if !filepath.IsLocal(c.TestResults) {
+		errs = append(errs, fmt.Errorf("testResults はプロジェクト内の相対パスで指定してください: %q", c.TestResults))
 	}
 	if !filepath.IsLocal(c.Coverage.Report) {
 		errs = append(errs, fmt.Errorf("coverage.report はプロジェクト内の相対パスで指定してください: %q", c.Coverage.Report))

@@ -30,8 +30,16 @@ func (s changeSize) limit() int {
 }
 
 // mergeRequestChecks（G5）は、MRに含まれるコミット済みの変更が上限以内かを検証する。
-func mergeRequestChecks(root string, config *Config) []Check {
-	size, err := measureChange(root, config)
+// stackedOn は、積み重ねたPRの1つ前のブランチ。空なら設定ファイルのマージ先と比べる。
+func mergeRequestChecks(root string, config *Config, stackedOn string) []Check {
+	target := config.MergeRequest.Target
+	if stackedOn != "" {
+		if err := requireBranch(root, stackedOn); err != nil {
+			return []Check{newCheck("比較先", err)}
+		}
+		target = stackedOn
+	}
+	size, err := measureChange(root, target, config.MergeRequest.Generated)
 	if err != nil {
 		return []Check{newCheck("変更行数", err)}
 	}
@@ -39,22 +47,22 @@ func mergeRequestChecks(root string, config *Config) []Check {
 		Name:   "変更行数",
 		Passed: size.total() <= size.limit(),
 		Detail: fmt.Sprintf("%d行（テスト以外 %d行、テスト %d行）、上限 %d行、比較先 %s",
-			size.total(), size.others, size.tests, size.limit(), config.MergeRequest.Target),
+			size.total(), size.others, size.tests, size.limit(), target),
 	}
 	if !check.Passed {
 		check.Detail += "\nMRを分割してください。分割できない場合は、人に判断を求めてください"
 	}
-	return []Check{check, newCheck("変更の有無", requireCommits(root, config.MergeRequest.Target))}
+	return []Check{check, newCheck("変更の有無", requireCommits(root, target))}
 }
 
 // measureChange は、比較先から分岐した後の追加行と削除行を数える。
-func measureChange(root string, config *Config) (changeSize, error) {
+func measureChange(root, target string, generated []string) (changeSize, error) {
 	args := []string{"diff", "--numstat", "-z", "--no-renames", "--no-ext-diff",
-		config.MergeRequest.Target + "...HEAD", "--", ":(top)"}
+		target + "...HEAD", "--", ":(top)"}
 	for _, p := range documentPatterns {
 		args = append(args, ":(top,exclude,glob)"+p)
 	}
-	for _, p := range config.MergeRequest.Generated {
+	for _, p := range generated {
 		args = append(args, ":(exclude,glob)"+p)
 	}
 	out, err := git(root, args...)
@@ -85,8 +93,21 @@ func measureChange(root string, config *Config) (changeSize, error) {
 	return size, nil
 }
 
+// requireBranch は、直前のコミットなどを比較先にして行数を小さく見せるのを防ぐ。
+func requireBranch(root, name string) error {
+	if strings.HasPrefix(name, "-") {
+		return fmt.Errorf("ブランチ名を指定してください: %q", name)
+	}
+	ref, err := git(root, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", name)
+	ref = strings.TrimSpace(ref)
+	if err != nil || !(strings.HasPrefix(ref, "refs/heads/") || strings.HasPrefix(ref, "refs/remotes/")) {
+		return fmt.Errorf("-target には、1つ前のPRのブランチを指定してください: %q", name)
+	}
+	return nil
+}
+
 func isTest(path string) bool {
-	return strings.Contains("/"+path, "/src/test/") || strings.HasSuffix(path, "_test.go")
+	return inTestDir(path) || strings.HasSuffix(path, "_test.go")
 }
 
 // requireCommits は、コミットを忘れたまま0行として合格するのを防ぐ。

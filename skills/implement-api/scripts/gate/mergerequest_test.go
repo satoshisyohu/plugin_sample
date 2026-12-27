@@ -1,11 +1,21 @@
 package main
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
 
 func lines(n int) string { return strings.Repeat("x\n", n) }
+
+// readyForMergeRequest は、G3まで合格させ、ここまでの変更を行数に含めないようにする。
+func readyForMergeRequest(t *testing.T, root string) {
+	t.Helper()
+	implemented(t, root)
+	expect(t, root, "g3", exitPass, "")
+	commit(t, root)
+	gitRun(t, root, "branch", "-f", "base")
+}
 
 func TestMergeRequestSize(t *testing.T) {
 	const mainFile, testFile = "src/main/java/A.java", "src/test/java/ATest.java"
@@ -25,9 +35,7 @@ func TestMergeRequestSize(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := newProject(t)
-			for _, g := range []string{"g0", "g2", "g3"} {
-				expect(t, root, g, exitPass, "")
-			}
+			readyForMergeRequest(t, root)
 			for file, n := range tc.files {
 				write(t, root, file, lines(n))
 			}
@@ -40,11 +48,7 @@ func TestMergeRequestSize(t *testing.T) {
 func TestMergeRequestCountsDeletions(t *testing.T) {
 	root := newProject(t)
 	write(t, root, "A.java", lines(401))
-	commit(t, root)
-	gitRun(t, root, "branch", "-f", "base")
-	for _, g := range []string{"g0", "g2", "g3"} {
-		expect(t, root, g, exitPass, "")
-	}
+	readyForMergeRequest(t, root)
 	remove(t, root, "A.java")
 	commit(t, root)
 	expect(t, root, "g5", exitFail, "401行")
@@ -52,9 +56,35 @@ func TestMergeRequestCountsDeletions(t *testing.T) {
 
 func TestMergeRequestNeedsCommits(t *testing.T) {
 	root := newProject(t)
-	for _, g := range []string{"g0", "g2", "g3"} {
-		expect(t, root, g, exitPass, "")
-	}
+	readyForMergeRequest(t, root)
 	write(t, root, "A.java", lines(10))
 	expect(t, root, "g5", exitFail, "コミットがありません")
+}
+
+func TestStackedMergeRequest(t *testing.T) {
+	root := newProject(t)
+	readyForMergeRequest(t, root)
+	write(t, root, "A.java", lines(300))
+	commit(t, root)
+	gitRun(t, root, "branch", "first")
+	write(t, root, "B.java", lines(300))
+	commit(t, root)
+
+	for target, want := range map[string]struct {
+		code     int
+		contains string
+	}{
+		"":       {exitFail, "600行"},
+		"first":  {exitPass, "300行"},
+		"HEAD~1": {exitFail, "1つ前のPRのブランチを指定してください"},
+		"none":   {exitFail, "1つ前のPRのブランチを指定してください"},
+		"--all":  {exitFail, "ブランチ名を指定してください"},
+	} {
+		var out bytes.Buffer
+		run([]string{"-project", root, "reset", "T-1"}, &out)
+		code := run([]string{"-project", root, "-target=" + target, "g5", "T-1"}, &out)
+		if code != want.code || !strings.Contains(out.String(), want.contains) {
+			t.Errorf("target=%q: 終了コード %d\n%s", target, code, out.String())
+		}
+	}
 }

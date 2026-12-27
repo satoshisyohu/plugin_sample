@@ -69,7 +69,7 @@ func findArchUnitTest(root string) error {
 		return err
 	}
 	for _, f := range files {
-		if !strings.Contains("/"+f, "/src/test/") {
+		if !inTestDir(f) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, f))
@@ -80,29 +80,24 @@ func findArchUnitTest(root string) error {
 	return errors.New("src/test にArchUnitを使ったテストがありません")
 }
 
-// implementChecks（G2）は、コンパイル、静的解析、アーキテクチャを検証する。
-func implementChecks(root, logDir string, config *Config) []Check {
+// greenChecks（G3）は、G2で固定したテストに、規約を守った実装で合格することを検証する。
+func greenChecks(root, logDir string, config *Config, state *State) []Check {
 	compile := runCommand(root, logDir, "compile", config.Commands.Compile)
 	if !compile.Passed {
 		return []Check{compile} // 以降も同じ原因で失敗するだけなので実行しない
 	}
-	return []Check{
+	checks := []Check{
 		compile,
+		newCheck("テストの変更", checkSnapshot(root, state.TestSnapshot)),
+		newCheck("無効化されたテスト", findAddedDisabled(root, state.BaseCommit)),
 		runCommand(root, logDir, "lint", config.Commands.Lint),
 		runCommand(root, logDir, "architecture", config.Commands.Architecture),
 	}
-}
-
-// unitTestChecks（G3）は、G2の検証もやり直す。UTの作業中に本体を直すことがあり、
-// G2の合格後に変わったコードを未検証のまま通さないため。
-func unitTestChecks(root, logDir string, config *Config, baseCommit string) []Check {
-	checks := implementChecks(root, logDir, config)
 	for _, c := range checks {
 		if !c.Passed {
-			return checks
+			return checks // 時間のかかる全テストの前に差し戻す
 		}
 	}
-	checks = append(checks, newCheck("無効化されたテスト", findAddedDisabled(root, baseCommit)))
 
 	reportPath := filepath.Join(root, config.Coverage.Report)
 	if err := removeOldReport(reportPath); err != nil {
@@ -246,9 +241,13 @@ func tail(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// sourceFiles は、未追跡も含むJavaとKotlinのファイルを返す。gitの除外対象は含めない。
-func sourceFiles(root string) ([]string, error) {
-	out, err := git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.java", "*.kt")
+// sourceFiles は、JavaとKotlinのファイルを返す。
+func sourceFiles(root string) ([]string, error) { return listFiles(root, "*.java", "*.kt") }
+
+// listFiles は、未追跡も含むファイルを返す。gitの除外対象は含めない。
+func listFiles(root string, patterns ...string) ([]string, error) {
+	args := append([]string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, patterns...)
+	out, err := git(root, args...)
 	if err != nil {
 		return nil, err
 	}

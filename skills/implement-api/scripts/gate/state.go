@@ -18,10 +18,14 @@ var taskIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // State はタスクの進行状況。更新するのはこのコマンドだけとする。
 type State struct {
-	TaskID     string               `json:"taskId"`
-	BaseCommit string               `json:"baseCommit"` // 作業開始時のコミット
-	StoppedAt  string               `json:"stoppedAt,omitempty"`
-	Gates      map[string]GateState `json:"gates"`
+	TaskID     string `json:"taskId"`
+	BaseCommit string `json:"baseCommit"` // 作業開始時のコミット
+	StoppedAt  string `json:"stoppedAt,omitempty"`
+	// RedConfirmed は、新しいテストが未実装のために失敗することを確認済みかどうか。
+	// 実装後に足したテストは最初から成功するため、確認は1タスクにつき1回だけとする。
+	RedConfirmed bool                 `json:"redConfirmed"`
+	TestSnapshot map[string]string    `json:"testSnapshot,omitempty"` // G2に合格したときのテストのハッシュ
+	Gates        map[string]GateState `json:"gates"`
 }
 
 type GateState struct {
