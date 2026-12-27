@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -45,7 +46,7 @@ func run(args []string, out io.Writer) int {
 		fmt.Fprintln(out, "使い方: gate -project <dir> [-no-behavior-change] [-target <branch>] <g0|g2|g3|g5|reset> <task-id>")
 		return finish(out, exitError)
 	}
-	code, err := execute(*project, fs.Arg(0), fs.Arg(1), options{*noBehaviorChange, *target}, out)
+	code, err := execute(*project, strings.ToLower(fs.Arg(0)), fs.Arg(1), options{*noBehaviorChange, *target}, out)
 	if err != nil {
 		fmt.Fprintln(out, "エラー:", err)
 	}

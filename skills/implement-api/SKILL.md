@@ -16,10 +16,10 @@ description: >-
 
 ## ゲートの実行
 
-プロジェクトのルートで、次のコマンドを実行します。
+次のコマンドを実行します。ルートは絶対パスで書きます。`$PWD` などの変数を使うと、実行の許可を求められて止まることがあります。
 
 ```sh
-go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project "$PWD" <ゲート> <task-id>
+go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project <プロジェクトのルート> <g0|g2|g3|g5> <task-id>
 ```
 
 `go run` は、0以外の終了コードをすべて1にします。そのため、最終行の `RESULT` で判断します。
@@ -38,8 +38,8 @@ go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project "$PWD" <ゲート> <task
 各段階でエージェントに渡す内容は、[phases.md](references/phases.md) にあります。
 
 1. **準備**：依頼から短い `task-id` を決め（例: `cancel-application`）、G0を実行する。不足があれば、推測で補わずに利用者に伝えて止まる。規約がないまま進めると、一般的な構成を当てはめてしまうため。
-2. **調査**：`springboot-dev:code-scout` に、参考になる既存コードの場所を `.work/<task-id>/context.md` にまとめさせる。変更するファイルがすでに分かっている小さな変更では省き、自分で `context.md` に場所を書く。
-3. **設計**：`.claude/springboot-dev.json` の `rules.design` にある文書と、`context.md` に挙がった箇所を読む。[design.template.md](assets/design.template.md) に沿って `.work/<task-id>/design.md` を書き、要点を利用者に示して承認を得る。
+2. **調査**：`springboot-dev:code-scout` に、参考になる既存コードの場所を `.work/<task-id>/context.md` にまとめさせる。その前に、進行役がソースコードを開いたり、ファイルの一覧を取ったりしない。先に読むと、任せた分のトークンが無駄になるため。利用者が変更箇所を具体的に示した場合だけ省き、自分で `context.md` に場所を書く。
+3. **設計**：`.claude/springboot-dev.json` の `rules.design` にある文書と、`context.md` に挙がった箇所を読む。設計に必要なのは本体のコードであり、テストの書き方は `unit-tester` が読む。[design.template.md](assets/design.template.md) に沿って `.work/<task-id>/design.md` を書き、要点を利用者に示して承認を得る。
 4. **テスト**：`springboot-dev:unit-tester` に、本体の骨組みとテストを書かせる。終わったらG2を実行し、新しいテストが未実装のために失敗することを確かめる。合格すると、テストの内容が固定される。
 5. **実装**：`springboot-dev:api-implementer` に、テストを通す実装を書かせる。終わったらG3を実行する。
 6. **報告**：変更したファイル、各ゲートの結果、残っている課題を伝える。
@@ -48,7 +48,7 @@ go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project "$PWD" <ゲート> <task
 
 ### 動作を変えない変更
 
-リファクタリングのように、失敗するテストを先に書けない変更では、G2に `-no-behavior-change` を付けます（`-project "$PWD"` の後に置く）。すべてのテストが最初から成功していることを確かめる判定に変わります。新しい動作が少しでも加わる場合は使いません。使う場合は、設計の承認を得るときに利用者に伝えます。
+リファクタリングのように、失敗するテストを先に書けない変更では、G2に `-no-behavior-change` を付けます（`-project` の後に置く）。すべてのテストが最初から成功していることを確かめる判定に変わります。新しい動作が少しでも加わる場合は使いません。使う場合は、設計の承認を得るときに利用者に伝えます。
 
 ### 実装の後でテストを直す場合
 
@@ -61,7 +61,7 @@ go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project "$PWD" <ゲート> <task
 MRを分ける場合は、積み重ねたPR（stacked PR）にします。2本目以降は、1つ前のブランチからブランチを作り、PRのマージ先にも1つ前のブランチを指定します。
 
 - 1本のPRを1つの `task-id` とし、PRごとにG0からG5まで通す。どの段階でマージしても、動く状態を保つため。
-- 2本目以降のG5には、`-target <1つ前のブランチ>` を付ける（`-project "$PWD"` の後に置く）。
+- 2本目以降のG5には、`-target <1つ前のブランチ>` を付ける（`-project` の後に置く）。
 - PRの本文に、全体の中での順番と、1つ前のPRへのリンクを書く。
 - マージは下のPRから順に行う。下のPRを直したら、上のブランチにも取り込む。
 

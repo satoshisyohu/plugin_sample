@@ -14,7 +14,7 @@
 
 ## 設計（進行役）
 
-- **読むもの**：[common-rules.md](common-rules.md)、`rules.design` の文書、`context.md` に挙がったコードとテスト
+- **読むもの**：[common-rules.md](common-rules.md)、`rules.design` の文書、`context.md` に挙がった本体のコード
 - **作るもの**：`.work/<task-id>/design.md`
 - **完了の条件**：テンプレートの全項目が埋まり、利用者が承認している
 

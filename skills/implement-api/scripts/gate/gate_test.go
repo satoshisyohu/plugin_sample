@@ -259,6 +259,10 @@ func TestStopsAfterRepeatedFailures(t *testing.T) {
 	expect(t, root, "g3", exitPass, "")
 }
 
+func TestGateNameIgnoresCase(t *testing.T) {
+	expect(t, newProject(t), "G0", exitPass, "[OK] g0")
+}
+
 func TestInvalidArguments(t *testing.T) {
 	root := newProject(t)
 	for _, args := range [][]string{
