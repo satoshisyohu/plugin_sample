@@ -103,12 +103,22 @@ func greenChecks(root, logDir string, config *Config, state *State) []Check {
 	if err := removeOldReport(reportPath); err != nil {
 		return append(checks, newCheck("coverage", err))
 	}
+	resultsDir := filepath.Join(root, config.TestResults)
+	if err := removeOldResults(resultsDir); err != nil {
+		return append(checks, newCheck("テスト結果", err))
+	}
 	test := runCommand(root, logDir, "unitTest", config.Commands.UnitTest)
 	checks = append(checks, test)
 	if !test.Passed {
 		return checks
 	}
-	return append(checks, checkCoverage(reportPath, config.Coverage.Line))
+	results, err := readResults(resultsDir)
+	if err != nil {
+		return append(checks, newCheck("テスト結果", err))
+	}
+	return append(checks,
+		checkIntegrationTests(filepath.Dir(logDir), state.TaskID, results),
+		checkCoverage(reportPath, config.Coverage.Line))
 }
 
 // findAddedDisabled は、起点のコミットより無効化の記述が増えたファイルを探す。

@@ -45,6 +45,7 @@ func newProject(t *testing.T) string {
 	write(t, root, ".gitignore", ".work/\nbuild/\n")
 	write(t, root, "jacoco-fixture.xml", jacoco("20", "80"))
 	write(t, root, "fake-test.sh", fakeTest)
+	setDesign(t, root, "対象外: 画面のない変更のため")
 	setResult(t, root, "OldTest", "")
 	write(t, root, "src/test/java/ArchitectureTest.java", "import com.tngtech.archunit.core.domain.JavaClasses;")
 	write(t, root, "src/test/java/OldTest.java", "@Disabled class OldTest {}")
@@ -74,6 +75,12 @@ func setResult(t *testing.T, root, class, failure string) {
 	}
 	write(t, root, "results-fixture/"+class+".xml",
 		`<testsuite name="`+class+`"><testcase name="動く" classname="`+class+`">`+body+`</testcase></testsuite>`)
+}
+
+// setDesign は、結合テストの節だけを持つ設計書を用意する。
+func setDesign(t *testing.T, root, section string) {
+	t.Helper()
+	write(t, root, ".work/T-1/design.md", "# 機能\n\n## 結合テスト\n\n"+section+"\n\n## MRの分け方\n\n| IT-99 |\n")
 }
 
 // addFailingTest は、未実装のために失敗する新しいテストを加える。

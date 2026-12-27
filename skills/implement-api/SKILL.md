@@ -39,8 +39,8 @@ go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project <プロジェクトの�
 
 1. **準備**：依頼から短い `task-id` を決め（例: `cancel-application`）、G0を実行する。不足があれば、推測で補わずに利用者に伝えて止まる。規約がないまま進めると、一般的な構成を当てはめてしまうため。
 2. **調査**：`springboot-dev:code-scout` に、参考になる既存コードの場所を `.work/<task-id>/context.md` にまとめさせる。その前に、進行役がソースコードを開いたり、ファイルの一覧を取ったりしない。先に読むと、任せた分のトークンが無駄になるため。利用者が変更箇所を具体的に示した場合だけ省き、自分で `context.md` に場所を書く。
-3. **設計**：`.claude/springboot-dev.json` の `rules.design` にある文書と、`context.md` に挙がった箇所を読む。設計に必要なのは本体のコードであり、テストの書き方は `unit-tester` が読む。[design.template.md](assets/design.template.md) に沿って `.work/<task-id>/design.md` を書き、要点を利用者に示して承認を得る。
-4. **テスト**：`springboot-dev:unit-tester` に、本体の骨組みとテストを書かせる。終わったらG2を実行し、新しいテストが未実装のために失敗することを確かめる。合格すると、テストの内容が固定される。
+3. **設計**：`.claude/springboot-dev.json` の `rules.design` にある文書と、`context.md` に挙がった箇所を読む。設計に必要なのは本体のコードであり、テストの書き方は `unit-tester` が読む。ITの選び方は [integration-tests.md](references/integration-tests.md) に従う。[design.template.md](assets/design.template.md) に沿って `.work/<task-id>/design.md` を書き、要点を利用者に示して承認を得る。
+4. **テスト**：`springboot-dev:unit-tester` に、本体の骨組みと、UTおよび結合テスト（IT）を書かせる。終わったらG2を実行し、新しいテストが未実装のために失敗することを確かめる。合格すると、テストの内容が固定される。
 5. **実装**：`springboot-dev:api-implementer` に、テストを通す実装を書かせる。終わったらG3を実行する。
 6. **報告**：変更したファイル、各ゲートの結果、残っている課題を伝える。
 
@@ -58,9 +58,12 @@ go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project <プロジェクトの�
 
 コミット、push、MR（PR）の作成は、利用者に頼まれたときだけ行います。MRを作成する前には、コミットした状態でG5を実行します。
 
+コミットは「テスト」（骨組みとテスト）と「実装」の2つに分けることを勧めます。レビューする人が、期待する動作を先に確認できるためです。テストのコミットだけではテストが失敗するので、すべてのコミットで成功させる方針のリポジトリでは、1つにまとめます。
+
 MRを分ける場合は、積み重ねたPR（stacked PR）にします。2本目以降は、1つ前のブランチからブランチを作り、PRのマージ先にも1つ前のブランチを指定します。
 
-- 1本のPRを1つの `task-id` とし、PRごとにG0からG5まで通す。どの段階でマージしても、動く状態を保つため。
+- 層ごとではなく、動く機能の単位で分ける。
+- 1本のPRを1つの `task-id` とし、設計書もPRごとに作る。PRごとにG0からG5まで通す。どの段階でマージしても、動く状態を保つため。
 - 2本目以降のG5には、`-target <1つ前のブランチ>` を付ける（`-project` の後に置く）。
 - PRの本文に、全体の中での順番と、1つ前のPRへのリンクを書く。
 - マージは下のPRから順に行う。下のPRを直したら、上のブランチにも取り込む。
