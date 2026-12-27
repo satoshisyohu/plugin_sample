@@ -1,0 +1,279 @@
+package main
+
+import (
+	"bytes"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// disabledPattern はJUnit 5以降の @Disabled 系と、JUnit 4の @Ignore に一致する。
+// コメント内の記述にも一致するが、見逃すより過剰に検出する方を選ぶ。
+var disabledPattern = regexp.MustCompile(`@(?:[\w.]+\.)?(?:Disabled\w*|Ignore)\b`)
+
+// preflight（G0）は、ルールや検証手段がないまま作業が始まるのを防ぐ。
+func preflight(root, taskID string, config *Config, configErr error, state *State) []Check {
+	checks := []Check{newCheck("設定ファイル", configErr)}
+
+	// 除外されていると、手元では動いても他の人の環境に設定が届かない。
+	if _, err := git(root, "check-ignore", "-q", configPath); err == nil {
+		checks = append(checks, newCheck("設定ファイルの共有", fmt.Errorf("%s がgitの除外対象です。.gitignore に !%s を追加してください", configPath, configPath)))
+	}
+
+	if config != nil {
+		var errs []error
+		for _, p := range config.rulePaths() {
+			data, err := os.ReadFile(filepath.Join(root, p))
+			if err != nil {
+				errs = append(errs, fmt.Errorf("ルールを読めません: %w", err))
+			} else if len(bytes.TrimSpace(data)) == 0 {
+				errs = append(errs, fmt.Errorf("ルールが空です: %s", p))
+			}
+		}
+		checks = append(checks, newCheck("ルールファイル", errors.Join(errs...)))
+
+		_, targetErr := git(root, "rev-parse", "--verify", "--quiet", config.MergeRequest.Target+"^{commit}")
+		if targetErr != nil {
+			targetErr = fmt.Errorf("mergeRequest.target が見つかりません: %s", config.MergeRequest.Target)
+		}
+		checks = append(checks, newCheck("MRのマージ先", targetErr))
+	}
+
+	checks = append(checks, newCheck("ArchUnitテスト", findArchUnitTest(root)))
+
+	// 再実行で起点がずれると @Disabled の追加を見逃すため、最初の値を使い続ける。
+	var baseErr error
+	if state.BaseCommit == "" {
+		var commit string
+		if commit, baseErr = git(root, "rev-parse", "--verify", "HEAD"); baseErr == nil {
+			state.BaseCommit = strings.TrimSpace(commit)
+		}
+	}
+	checks = append(checks, newCheck("起点のコミット", baseErr))
+
+	_, ignoreErr := git(root, "check-ignore", "-q", ".work/"+taskID+"/state.json")
+	if ignoreErr != nil {
+		ignoreErr = errors.New(".gitignore に .work/ を追加してください")
+	}
+	return append(checks, newCheck(".work の除外設定", ignoreErr))
+}
+
+func findArchUnitTest(root string) error {
+	files, err := sourceFiles(root)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if !strings.Contains("/"+f, "/src/test/") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(root, f))
+		if err == nil && bytes.Contains(data, []byte("com.tngtech.archunit")) {
+			return nil
+		}
+	}
+	return errors.New("src/test にArchUnitを使ったテストがありません")
+}
+
+// implementChecks（G2）は、コンパイル、静的解析、アーキテクチャを検証する。
+func implementChecks(root, logDir string, config *Config) []Check {
+	compile := runCommand(root, logDir, "compile", config.Commands.Compile)
+	if !compile.Passed {
+		return []Check{compile} // 以降も同じ原因で失敗するだけなので実行しない
+	}
+	return []Check{
+		compile,
+		runCommand(root, logDir, "lint", config.Commands.Lint),
+		runCommand(root, logDir, "architecture", config.Commands.Architecture),
+	}
+}
+
+// unitTestChecks（G3）は、G2の検証もやり直す。UTの作業中に本体を直すことがあり、
+// G2の合格後に変わったコードを未検証のまま通さないため。
+func unitTestChecks(root, logDir string, config *Config, baseCommit string) []Check {
+	checks := implementChecks(root, logDir, config)
+	for _, c := range checks {
+		if !c.Passed {
+			return checks
+		}
+	}
+	checks = append(checks, newCheck("無効化されたテスト", findAddedDisabled(root, baseCommit)))
+
+	reportPath := filepath.Join(root, config.Coverage.Report)
+	if err := removeOldReport(reportPath); err != nil {
+		return append(checks, newCheck("coverage", err))
+	}
+	test := runCommand(root, logDir, "unitTest", config.Commands.UnitTest)
+	checks = append(checks, test)
+	if !test.Passed {
+		return checks
+	}
+	return append(checks, checkCoverage(reportPath, config.Coverage.Line))
+}
+
+// findAddedDisabled は、起点のコミットより無効化の記述が増えたファイルを探す。
+func findAddedDisabled(root, baseCommit string) error {
+	if baseCommit == "" {
+		return errors.New("起点のコミットが記録されていません")
+	}
+	files, err := sourceFiles(root)
+	if err != nil {
+		return err
+	}
+	listed, err := git(root, "ls-tree", "-r", "-z", "--name-only", baseCommit)
+	if err != nil {
+		return err
+	}
+	inBase := map[string]bool{}
+	for _, f := range splitNUL(listed) {
+		inBase[f] = true
+	}
+
+	var errs []error
+	for _, f := range files {
+		data, err := os.ReadFile(filepath.Join(root, f))
+		if err != nil {
+			return err
+		}
+		now := len(disabledPattern.FindAll(data, -1))
+		if now == 0 {
+			continue
+		}
+		before := 0
+		if inBase[f] {
+			old, err := git(root, "show", baseCommit+":./"+f)
+			if err != nil {
+				return err
+			}
+			before = len(disabledPattern.FindAllString(old, -1))
+		}
+		if now > before {
+			errs = append(errs, fmt.Errorf("%s: テストの無効化が増えています（%d件→%d件）", f, before, now))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+type jacocoReport struct {
+	XMLName  xml.Name `xml:"report"`
+	Counters []struct {
+		Type    string `xml:"type,attr"`
+		Missed  int    `xml:"missed,attr"`
+		Covered int    `xml:"covered,attr"`
+	} `xml:"counter"`
+}
+
+func readReport(path string) (*jacocoReport, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var r jacocoReport
+	if err := xml.Unmarshal(data, &r); err != nil {
+		return nil, fmt.Errorf("JaCoCoのXMLレポートではありません: %s: %w", path, err)
+	}
+	return &r, nil
+}
+
+// removeOldReport は、前回のレポートで合格するのを防ぐ。
+// 設定ミスで無関係なファイルを消さないよう、JaCoCoのレポートだと確認してから消す。
+func removeOldReport(path string) error {
+	if _, err := readReport(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return os.Remove(path)
+}
+
+func checkCoverage(path string, threshold float64) Check {
+	r, err := readReport(path)
+	if err != nil {
+		return newCheck("coverage", fmt.Errorf("カバレッジを読めません: %w", err))
+	}
+	for _, c := range r.Counters {
+		total := c.Missed + c.Covered
+		if c.Type != "LINE" || total == 0 {
+			continue
+		}
+		return Check{
+			Name:   "coverage",
+			Passed: float64(c.Covered)*100 >= threshold*float64(total),
+			Detail: fmt.Sprintf("行カバレッジ %d/%d行（%.2f%%、閾値 %g%%）", c.Covered, total, float64(c.Covered)*100/float64(total), threshold),
+		}
+	}
+	return newCheck("coverage", errors.New("計測対象の行がありません"))
+}
+
+// runCommand は設定ファイルのコマンドを実行し、出力をすべてログに残す。
+func runCommand(root, logDir, name, command string) Check {
+	if err := os.MkdirAll(logDir, 0o755); err != nil {
+		return newCheck(name, err)
+	}
+	cmd := exec.Command("sh", "-c", command)
+	cmd.Dir = root
+	output, err := cmd.CombinedOutput()
+
+	logPath := filepath.Join(logDir, name+".log")
+	if logErr := os.WriteFile(logPath, output, 0o644); logErr != nil {
+		return newCheck(name, logErr)
+	}
+	check := newCheck(name, err)
+	check.Log = logPath
+	if err != nil {
+		check.Detail = fmt.Sprintf("%s: %v\n%s", command, err, tail(string(output), 40))
+	}
+	return check
+}
+
+func newCheck(name string, err error) Check {
+	if err != nil {
+		return Check{Name: name, Detail: err.Error()}
+	}
+	return Check{Name: name, Passed: true}
+}
+
+func tail(s string, n int) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// sourceFiles は、未追跡も含むJavaとKotlinのファイルを返す。gitの除外対象は含めない。
+func sourceFiles(root string) ([]string, error) {
+	out, err := git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.java", "*.kt")
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, f := range splitNUL(out) {
+		// 削除済みでも、コミットするまでは追跡対象として一覧に出る。
+		if _, err := os.Stat(filepath.Join(root, f)); err == nil {
+			files = append(files, f)
+		}
+	}
+	return files, nil
+}
+
+func splitNUL(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == 0 })
+}
+
+func git(root string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = root
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+	}
+	return string(out), nil
+}
