@@ -38,7 +38,7 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 		return []Check{compile, newCheck("変更したテスト", err)}
 	}
 
-	checks := []Check{compile}
+	checks := []Check{compile, checkIntegrationTests(filepath.Dir(logDir), state.TaskID, results)}
 	for _, c := range judgeRed(results, changed, state.RedConfirmed, noBehaviorChange) {
 		c.Log = run.Log
 		checks = append(checks, c)
@@ -180,6 +180,7 @@ type testCase struct {
 	Class    string        `xml:"classname,attr"`
 	Failures []testFailure `xml:"failure"`
 	Errors   []testFailure `xml:"error"`
+	Skipped  *struct{}     `xml:"skipped"`
 }
 
 type testFailure struct {
