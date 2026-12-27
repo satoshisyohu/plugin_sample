@@ -1,0 +1,12 @@
+{
+  "name": "plugin-sample",
+  "description": "Spring Boot開発用のClaude Codeプラグイン",
+  "owner": { "name": "satoshisyohu" },
+  "plugins": [
+    {
+      "name": "springboot-dev",
+      "source": "./",
+      "description": "Spring BootのREST APIを、設計から単体テストまで規約に沿って進める"
+    }
+  ]
+}

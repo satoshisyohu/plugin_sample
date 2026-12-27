@@ -15,11 +15,18 @@ const validConfig = `{
     "compile": "test ! -e broken-compile",
     "lint": "test ! -e broken-lint",
     "architecture": "test ! -e broken-arch",
-    "unitTest": "test ! -e broken-test && mkdir -p build && cp jacoco-fixture.xml build/jacoco.xml"
+    "unitTest": "sh fake-test.sh"
   },
+  "testResults": "build/results",
   "coverage": {"line": 80, "report": "build/jacoco.xml"},
   "mergeRequest": {"target": "base", "generated": ["gen/**"]}
 }`
+
+// fakeTest は、用意した結果を出力し、失敗が含まれていればGradleと同じように失敗する。
+const fakeTest = `mkdir -p build/results && cp results-fixture/*.xml build/results/
+if grep -q "<failure" results-fixture/*.xml; then exit 1; fi
+cp jacoco-fixture.xml build/jacoco.xml
+`
 
 func jacoco(missed, covered string) string {
 	return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -37,6 +44,8 @@ func newProject(t *testing.T) string {
 	write(t, root, "docs/t.md", "rule")
 	write(t, root, ".gitignore", ".work/\nbuild/\n")
 	write(t, root, "jacoco-fixture.xml", jacoco("20", "80"))
+	write(t, root, "fake-test.sh", fakeTest)
+	setResult(t, root, "OldTest", "")
 	write(t, root, "src/test/java/ArchitectureTest.java", "import com.tngtech.archunit.core.domain.JavaClasses;")
 	write(t, root, "src/test/java/OldTest.java", "@Disabled class OldTest {}")
 	gitRun(t, root, "init", "-q")
@@ -54,6 +63,33 @@ func write(t *testing.T, root, name, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// setResult は、テストのクラスの結果を用意する。failure が空なら成功とする。
+func setResult(t *testing.T, root, class, failure string) {
+	t.Helper()
+	body := ""
+	if failure != "" {
+		body = `<failure message="` + failure + `" type="x">trace</failure>`
+	}
+	write(t, root, "results-fixture/"+class+".xml",
+		`<testsuite name="`+class+`"><testcase name="動く" classname="`+class+`">`+body+`</testcase></testsuite>`)
+}
+
+// addFailingTest は、未実装のために失敗する新しいテストを加える。
+func addFailingTest(t *testing.T, root string) {
+	t.Helper()
+	write(t, root, "src/test/java/NewTest.java", "class NewTest {}")
+	setResult(t, root, "NewTest", "not implemented")
+}
+
+// implemented は、テストを固定し、実装が済んだ状態まで進める。
+func implemented(t *testing.T, root string) {
+	t.Helper()
+	addFailingTest(t, root)
+	expect(t, root, "g0", exitPass, "")
+	expect(t, root, "g2", exitPass, "RESULT: PASS")
+	setResult(t, root, "NewTest", "")
 }
 
 func remove(t *testing.T, root, name string) {
@@ -92,10 +128,8 @@ func expect(t *testing.T, root, command string, code int, contains string) {
 
 func TestAllGatesPass(t *testing.T) {
 	root := newProject(t)
-	expect(t, root, "g0", exitPass, "RESULT: PASS")
-	expect(t, root, "g2", exitPass, "RESULT: PASS")
+	implemented(t, root)
 	expect(t, root, "g3", exitPass, "80/100行")
-	write(t, root, "src/main/java/A.java", lines(1))
 	commit(t, root)
 	expect(t, root, "g5", exitPass, "RESULT: PASS")
 }
@@ -140,6 +174,7 @@ func TestPreflightOutsideGit(t *testing.T) {
 func TestOrderIsEnforced(t *testing.T) {
 	root := newProject(t)
 	expect(t, root, "g2", exitError, "先に g0")
+	addFailingTest(t, root)
 	expect(t, root, "g0", exitPass, "")
 	expect(t, root, "g3", exitError, "g2 に合格していない")
 	expect(t, root, "g2", exitPass, "")
@@ -147,35 +182,24 @@ func TestOrderIsEnforced(t *testing.T) {
 	expect(t, root, "g3", exitError, "g2 に合格していない")
 }
 
-func TestImplementFailures(t *testing.T) {
-	for file, want := range map[string]string{
-		"broken-compile": "[NG] g2: compile",
-		"broken-lint":    "[NG] g2: lint",
-		"broken-arch":    "[NG] g2: architecture",
-	} {
-		t.Run(file, func(t *testing.T) {
-			root := newProject(t)
-			expect(t, root, "g0", exitPass, "")
-			write(t, root, file, "")
-			expect(t, root, "g2", exitFail, want)
-		})
-	}
-}
-
-func TestUnitTestFailures(t *testing.T) {
+func TestGreenFailures(t *testing.T) {
 	for name, tc := range map[string]struct {
 		breakIt func(t *testing.T, root string)
 		want    string
 	}{
-		"テスト失敗":      {func(t *testing.T, r string) { write(t, r, "broken-test", "") }, "[NG] g3: unitTest"},
-		"G2後に本体が壊れた": {func(t *testing.T, r string) { write(t, r, "broken-lint", "") }, "[NG] g3: lint"},
-		"カバレッジ不足":    {func(t *testing.T, r string) { write(t, r, "jacoco-fixture.xml", jacoco("201", "799")) }, "79.90%"},
-		"対象行なし":      {func(t *testing.T, r string) { write(t, r, "jacoco-fixture.xml", jacoco("0", "0")) }, "計測対象の行がありません"},
-		"未追跡で無効化": {func(t *testing.T, r string) {
-			write(t, r, "src/test/java/NewTest.java", "@DisabledIf(\"x\") class A {}")
-		}, "NewTest.java"},
+		"コンパイル":    {func(t *testing.T, r string) { write(t, r, "broken-compile", "") }, "[NG] g3: compile"},
+		"静的解析":     {func(t *testing.T, r string) { write(t, r, "broken-lint", "") }, "[NG] g3: lint"},
+		"アーキテクチャ":  {func(t *testing.T, r string) { write(t, r, "broken-arch", "") }, "[NG] g3: architecture"},
+		"テスト失敗":    {func(t *testing.T, r string) { setResult(t, r, "NewTest", "expected 1") }, "[NG] g3: unitTest"},
+		"カバレッジ不足":  {func(t *testing.T, r string) { write(t, r, "jacoco-fixture.xml", jacoco("201", "799")) }, "79.90%"},
+		"対象行なし":    {func(t *testing.T, r string) { write(t, r, "jacoco-fixture.xml", jacoco("0", "0")) }, "計測対象の行がありません"},
+		"テストの変更":   {func(t *testing.T, r string) { write(t, r, "src/test/java/NewTest.java", "class X {}") }, "NewTest.java（変更）"},
+		"テストの削除":   {func(t *testing.T, r string) { remove(t, r, "src/test/java/NewTest.java") }, "NewTest.java（削除）"},
+		"テストの追加":   {func(t *testing.T, r string) { write(t, r, "src/test/java/Z.java", "class Z {}") }, "Z.java（追加）"},
+		"テスト設定の変更": {func(t *testing.T, r string) { write(t, r, "src/test/resources/a.yml", "a: 1") }, "a.yml（追加）"},
+		"未追跡で無効化":  {func(t *testing.T, r string) { write(t, r, "src/test/java/Z.java", "@DisabledIf(\"x\") class Z {}") }, "Z.java: テストの無効化"},
 		"完全修飾名で無効化": {func(t *testing.T, r string) {
-			write(t, r, "src/test/java/NewTest.java", "@org.junit.jupiter.api.Disabled class A {}")
+			write(t, r, "src/test/java/Z.java", "@org.junit.jupiter.api.Disabled class Z {}")
 		}, "0件→1件"},
 		"コミット済みで無効化": {func(t *testing.T, r string) {
 			write(t, r, "src/test/java/OldTest.java", "@Disabled @Disabled")
@@ -184,8 +208,7 @@ func TestUnitTestFailures(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := newProject(t)
-			expect(t, root, "g0", exitPass, "")
-			expect(t, root, "g2", exitPass, "")
+			implemented(t, root)
 			tc.breakIt(t, root)
 			expect(t, root, "g3", exitFail, tc.want)
 		})
@@ -194,18 +217,16 @@ func TestUnitTestFailures(t *testing.T) {
 
 func TestStaleReportIsNotUsed(t *testing.T) {
 	root := newProject(t)
-	write(t, root, configPath, strings.Replace(validConfig, "&& mkdir -p build && cp jacoco-fixture.xml build/jacoco.xml", "", 1))
+	write(t, root, "fake-test.sh", strings.Replace(fakeTest, "cp jacoco-fixture.xml build/jacoco.xml", "", 1))
+	implemented(t, root)
 	write(t, root, "build/jacoco.xml", jacoco("0", "100"))
-	expect(t, root, "g0", exitPass, "")
-	expect(t, root, "g2", exitPass, "")
 	expect(t, root, "g3", exitFail, "カバレッジを読めません")
 }
 
 func TestUnrelatedFileIsNotRemoved(t *testing.T) {
 	root := newProject(t)
 	write(t, root, configPath, strings.Replace(validConfig, `"report": "build/jacoco.xml"`, `"report": "docs/a.md"`, 1))
-	expect(t, root, "g0", exitPass, "")
-	expect(t, root, "g2", exitPass, "")
+	implemented(t, root)
 	expect(t, root, "g3", exitFail, "JaCoCoのXMLレポートではありません")
 	if _, err := os.Stat(filepath.Join(root, "docs/a.md")); err != nil {
 		t.Fatal(err)
@@ -215,25 +236,27 @@ func TestUnrelatedFileIsNotRemoved(t *testing.T) {
 func TestBaseCommitSurvivesPreflightRerun(t *testing.T) {
 	root := newProject(t)
 	expect(t, root, "g0", exitPass, "")
+	addFailingTest(t, root)
 	write(t, root, "src/test/java/NewTest.java", "@Disabled class A {}")
 	commit(t, root)
 	expect(t, root, "g0", exitPass, "")
 	expect(t, root, "g2", exitPass, "")
-	expect(t, root, "g3", exitFail, "NewTest.java")
+	setResult(t, root, "NewTest", "")
+	expect(t, root, "g3", exitFail, "NewTest.java: テストの無効化")
 }
 
 func TestStopsAfterRepeatedFailures(t *testing.T) {
 	root := newProject(t)
-	expect(t, root, "g0", exitPass, "")
+	implemented(t, root)
 	write(t, root, "broken-lint", "")
-	expect(t, root, "g2", exitFail, "")
-	expect(t, root, "g2", exitFail, "")
-	expect(t, root, "g2", exitStop, "RESULT: STOP")
+	expect(t, root, "g3", exitFail, "")
+	expect(t, root, "g3", exitFail, "")
+	expect(t, root, "g3", exitStop, "RESULT: STOP")
 	remove(t, root, "broken-lint")
-	expect(t, root, "g2", exitStop, "停止しています")
+	expect(t, root, "g3", exitStop, "停止しています")
 	expect(t, root, "g0", exitStop, "停止しています")
 	expect(t, root, "reset", exitPass, "")
-	expect(t, root, "g2", exitPass, "")
+	expect(t, root, "g3", exitPass, "")
 }
 
 func TestInvalidArguments(t *testing.T) {

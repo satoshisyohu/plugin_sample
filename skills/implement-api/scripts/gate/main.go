@@ -36,14 +36,16 @@ func run(args []string, out io.Writer) int {
 	fs := flag.NewFlagSet("gate", flag.ContinueOnError)
 	fs.SetOutput(out)
 	project := fs.String("project", "", "Spring Bootプロジェクトのルート（必須）")
+	noBehaviorChange := fs.Bool("no-behavior-change", false, "G2で、動作を変えない変更として判定する")
+	target := fs.String("target", "", "G5の比較先。積み重ねたPRで、1つ前のブランチを指定する")
 	if err := fs.Parse(args); err != nil {
 		return finish(out, exitError)
 	}
 	if *project == "" || fs.NArg() != 2 {
-		fmt.Fprintln(out, "使い方: gate -project <dir> <g0|g2|g3|g5|reset> <task-id>")
+		fmt.Fprintln(out, "使い方: gate -project <dir> [-no-behavior-change] [-target <branch>] <g0|g2|g3|g5|reset> <task-id>")
 		return finish(out, exitError)
 	}
-	code, err := execute(*project, fs.Arg(0), fs.Arg(1), out)
+	code, err := execute(*project, fs.Arg(0), fs.Arg(1), options{*noBehaviorChange, *target}, out)
 	if err != nil {
 		fmt.Fprintln(out, "エラー:", err)
 	}
@@ -56,7 +58,12 @@ func finish(out io.Writer, code int) int {
 	return code
 }
 
-func execute(project, command, taskID string, out io.Writer) (int, error) {
+type options struct {
+	noBehaviorChange bool
+	target           string
+}
+
+func execute(project, command, taskID string, opts options, out io.Writer) (int, error) {
 	root, err := filepath.Abs(project)
 	if err != nil {
 		return exitError, err
@@ -114,11 +121,11 @@ func execute(project, command, taskID string, out io.Writer) (int, error) {
 	case "g0":
 		checks = preflight(root, taskID, config, configErr, state)
 	case "g2":
-		checks = implementChecks(root, logDir, config)
+		checks = redChecks(root, logDir, config, state, opts.noBehaviorChange)
 	case "g3":
-		checks = unitTestChecks(root, logDir, config, state.BaseCommit)
+		checks = greenChecks(root, logDir, config, state)
 	case "g5":
-		checks = mergeRequestChecks(root, config)
+		checks = mergeRequestChecks(root, config, opts.target)
 	}
 
 	passed := report(out, command, checks)
