@@ -220,6 +220,7 @@ func TestPreflightReportsMissing(t *testing.T) {
 		"プロジェクト外": {func(t *testing.T, r string) {
 			write(t, r, configPath, strings.Replace(validConfig, "docs/t.md", "../t.md", 1))
 		}, "相対パス"},
+		"マージ先で作業":    {func(t *testing.T, r string) { gitRun(t, r, "switch", "-q", "base") }, "作業用のブランチに切り替えてください"},
 		"マージ先なし":     {func(t *testing.T, r string) { gitRun(t, r, "branch", "-D", "base") }, "mergeRequest.target が見つかりません"},
 		"ルールなし":      {func(t *testing.T, r string) { remove(t, r, "docs/a.md") }, "ルールを読めません"},
 		"ルールが空":      {func(t *testing.T, r string) { write(t, r, "docs/a.md", " \n") }, "ルールが空です"},

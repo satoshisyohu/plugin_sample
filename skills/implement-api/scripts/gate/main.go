@@ -30,6 +30,13 @@ const (
 var gateOrder = []string{"g0", "g1", "g2", "g3", "g5"}
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "hook" {
+		if err := runHook(os.Stdin, os.Stdout, os.Getenv("CLAUDE_PROJECT_DIR")); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(exitFail)
+		}
+		return
+	}
 	os.Exit(run(os.Args[1:], os.Stdout))
 }
 
@@ -132,6 +139,7 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 
 	// 途中で中断されても以前の合格が残らないよう、実行前に取り消しておく。
 	state.begin(index)
+	state.Branch, _ = currentBranch(root)
 	if err := state.save(workDir); err != nil {
 		return exitError, err
 	}
