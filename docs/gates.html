@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>springboot-dev の進め方とゲート</title>
+<meta name="description" content="springboot-devプラグインで、Spring BootのAPIを設計、テスト、実装の順に作る流れを示すフロー図。G0、G1、G2、G3、G5の各ゲートが見る項目、設計の承認の記録、hookが確認を求める操作と止める操作、不合格のときの戻り先、3回続けて失敗したときの停止、UTとITの分担、結合テストの照合、担当ごとの読み書きを、白黒とミント色の図と表で説明する。ワークフロー図、プロセス図。">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0c0c);--ink:light-dark(#000,#f4f4f4);--soft:light-dark(#555,#b0b0b0);--line:light-dark(#d4d4d4,#3a3a3a);
+--field:light-dark(#b8f5d0,#0c0c0c);--fink:light-dark(#000,#b8f5d0);--gate:light-dark(#000,#b8f5d0);--gink:light-dark(#fff,#000);--mint:light-dark(#b8f5d0,#1d4a30)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Helvetica Neue",Arial,"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;overflow-x:clip}
+h1,h2,.no{font-family:"Avenir Next","Helvetica Neue",Arial,"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;font-weight:700;line-height:1.15;margin:0}
+h1{font-size:clamp(32px,3.3vw,44px)}h2{font-size:clamp(25px,3vw,36px);margin-bottom:12px}
+p{margin:0}code{font:13px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.phrase{display:inline-block}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr)}
+.lead{background:var(--field);color:var(--fink);padding:clamp(28px,4vw,56px) max(3vw,20px);border-right:1px solid var(--line)}
+.lead>div{position:sticky;top:40px;display:grid;gap:20px;max-width:30em}
+.key{display:grid;gap:10px;margin:6px 0 0;padding:0;list-style:none}
+.key li{display:grid;grid-template-columns:56px 1fr;gap:14px;align-items:center}
+.key i{height:26px;border:2px solid currentColor}.key i{align-self:center}.key i.g{background:currentColor}.key .h{border-radius:20px}.key .f{border-style:dashed;border-width:1.5px}.key .b{border-width:2px 0 0;border-style:dashed;height:0}
+.flow{padding:clamp(28px,4vw,56px) max(3vw,16px);--l:92px;--o:92px;--gap:26px;max-width:860px}
+.phase,.outer{display:grid;grid-template-columns:minmax(0,1fr) var(--l)}
+.outer{grid-template-columns:minmax(0,1fr) var(--o)}
+.flow>.phase,.flow>.solo{margin-right:var(--o)}.flow>.solo{padding-right:var(--l)}
+.phase,.solo,.outer{margin-bottom:var(--gap)}.outer .phase:last-child{margin-bottom:0}
+.main{display:grid;gap:var(--gap)}
+.main>*,.solo>*{position:relative}
+.main>*::after,.solo>*::after{content:"";position:absolute;left:34px;top:100%;width:2px;height:var(--gap);background:var(--ink)}
+.last>*::after{display:none!important}
+.step{border:2px solid var(--ink);padding:12px 16px}
+.step b{font-size:19px;margin-right:10px}.who{font-size:14px;color:var(--soft)}
+.step p{font-size:15px;line-height:1.55}.out{display:block;margin-top:4px}
+.human{border:2px solid var(--ink);background:var(--mint);border-radius:40px;padding:10px 24px;font-size:15px;line-height:1.5}.human b{font-size:17px}
+.gate{background:var(--gate);color:var(--gink);padding:12px 16px;display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:center;text-decoration:none}
+.gate .no{font-size:34px}.gate span{font-size:15px;line-height:1.5}.gate b{display:block;font-size:17px}
+.future{border:1.5px dashed var(--soft);color:var(--soft);padding:8px 16px;font-size:14px}
+.loop{border:2px dashed var(--ink);border-left:0;margin:26px 0;position:relative;display:grid;place-items:center;font-size:13px;line-height:1.4;padding:0 6px;text-align:center}
+.loop::before{content:"";position:absolute;left:0;top:-8px;border:7px solid transparent;border-right:10px solid var(--ink);border-left:0}
+.split{grid-template-rows:repeat(3,auto);row-gap:var(--gap)}.split>*{grid-row:1/4;grid-template-rows:subgrid}
+.split .loop>*{grid-column:1}.split .loop span{grid-row:1}.split .loop i{grid-row:2;justify-self:start;align-self:center;width:calc(100% + 12px);margin-left:-6px;border-top:2px dashed var(--ink);position:relative}
+.split .loop i::before{content:"";position:absolute;left:0;top:-8px;border:7px solid transparent;border-right:10px solid var(--ink);border-left:0}
+.join{border-bottom:2px dashed var(--ink);margin-bottom:26px}
+.stop{border:0;font-size:13px;line-height:1.45;align-self:end;padding:0 0 14px 10px}
+.stop::before{content:"→ "}
+.band{padding:clamp(36px,5vw,68px) max(4vw,16px);border-top:1px solid var(--line)}
+.band>*{max-width:1160px;margin-inline:auto}.band>p{margin-bottom:26px}.band>p>span{display:block;max-width:44em}
+.seq>li:last-child{margin-bottom:0!important}
+.g{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 28px;padding:24px 0;border-top:2px solid var(--ink)}
+.g .no{font-size:50px;line-height:1}.g h3{margin:4px 0 0;font-size:17px;line-height:1.4}
+.seq{display:flex;flex-wrap:wrap;gap:12px 30px;list-style:none;margin-block:0;padding:0}
+.seq>li{flex:1 1 150px;border:1.5px solid var(--ink);padding:10px 14px;position:relative;font-size:15px;line-height:1.5}
+.seq>li+li::before{content:"";position:absolute;left:-23px;top:50%;border:7px solid transparent;border-left:12px solid var(--ink);border-right:0;margin-top:-7px}
+.seq>.wide{flex:2 1 270px}.seq b{display:block}
+@media(min-width:1141px){.g .seq{flex-wrap:nowrap}}.seq ul{margin:0;padding-left:1.15em}
+.src{display:inline-block;font-size:12px;line-height:1.4;padding:1px 6px;background:var(--mint);color:var(--ink);white-space:nowrap}.g .seq>li>.src{display:block;width:fit-content;margin-top:8px}
+.back{grid-column:2;font-size:15px;color:var(--soft)}.back b{color:var(--ink)}
+.mint{background:var(--field);color:var(--fink)}
+.mint .seq>li,.mint .seq>li+li::before{border-color:currentColor}.mint .seq>li+li::before{border-color:transparent transparent transparent var(--fink)}
+.mint .seq .big{font-size:26px;line-height:1.2}.fill{background:var(--gate);color:var(--gink)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 56px}.two h2{font-size:clamp(22px,2.4vw,28px)}.two p{margin-bottom:16px}.sub{margin-top:52px}.two th,.two td:first-child code{white-space:nowrap}
+.col{display:block}.col>li{margin-bottom:26px}.col>li+li::before{left:34px;top:-20px;margin:0;border:7px solid transparent;border-top:12px solid var(--ink);border-bottom:0}
+.col code{display:block}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}th,td{text-align:start;vertical-align:top;padding:12px 14px 12px 0;border-bottom:1px solid var(--line)}thead th{border-bottom:2px solid var(--ink)}
+a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px}
+@media(max-width:1000px){.top{grid-template-columns:minmax(0,1fr)}.lead{border-right:0;border-bottom:1px solid var(--line)}.lead>div{position:static;max-width:none}.key{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.flow{max-width:none}}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1140px){.g{grid-template-columns:minmax(0,1fr)}.back{grid-column:1}.g{gap:14px}.g .no{display:inline-block;margin-right:12px}.g h3{display:inline}
+.seq{display:block}.seq>li{margin-bottom:26px}.seq>li+li::before{left:34px;top:-20px;margin:0;border:7px solid transparent;border-top:12px solid var(--ink);border-bottom:0}.mint .seq>li+li::before{border-color:var(--fink) transparent transparent}}
+@media(max-width:600px){.flow{--l:56px;--o:60px}.loop{padding:0 1px;font-size:12px}.split .loop i{width:calc(100% + 2px);margin-left:-1px}.gate{grid-template-columns:1fr}.gate .no{font-size:28px}.step,.gate{padding:10px 12px}.human{border-radius:26px;padding:10px 16px}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--soft)}}
+</style></head><body>
+
+<div class="top">
+<header class="lead"><div>
+<h1><span class="phrase">テスト先行の</span><span class="phrase">進め方とゲート</span></h1>
+<p>設計、テスト、実装の順に進め、テストは実装より先に書きます。合否を決めるのはゲートコマンドの結果だけで、エージェントの「完了しました」は根拠にしません。</p>
+<ul class="key">
+<li><i></i>エージェントや進行役の作業</li>
+<li><i class="g" style="padding:0;display:block"></i>ゲート。合格しないと先に進めない</li>
+<li><i class="h"></i>利用者（人）が判断するところ</li>
+<li><i class="b"></i>不合格のときの戻り先</li>
+<li><i class="f"></i>まだ作っていないゲート</li>
+</ul>
+<p>G1が見るのは、設計書の書き漏らしと形式だけです。設計の内容がよいかどうかは、利用者の承認で決まります。</p>
+</div></header>
+
+<main class="flow" aria-label="依頼からPRのマージまでの流れ">
+<div class="solo"><div class="human"><b>依頼</b>「申込みを取得するAPIを追加して」</div></div>
+
+<div class="phase"><div class="main">
+<div class="step"><b>準備</b><span class="who">進行役</span><p>作業の名前（task-id）を決める</p></div>
+<a class="gate" href="#g0"><span class="no">G0</span><span><b>事前チェック</b>規約と設定がそろっているか</span></a>
+</div><div class="stop">不足を伝えて停止</div></div>
+
+<div class="solo"><div class="step"><b>調査</b><span class="who">code-scout（Haiku）</span><p>参考になる既存コードの場所を集める</p><code class="out">→ context.md</code></div></div>
+
+<div class="outer"><div>
+<div class="phase"><div class="main last2">
+<div class="step"><b>設計</b><span class="who">進行役</span><p>API、認可、エラー、シグネチャ、結合テスト、MRの分け方を決める</p><code class="out">→ design.md</code></div>
+<a class="gate" href="#g1"><span class="no">G1</span><span><b>設計</b>必須項目、見込みの行数、ルールIDがそろっているか</span></a>
+</div><div class="loop"><span>設計の<br>不備</span></div></div>
+<div class="phase"><div class="main">
+<div class="human"><b>設計の承認</b><br>認可の内容を必ず示し、仕様の判断もここで行う。承認されたら<code>approve</code>で記録する</div>
+</div><div class="join"></div></div>
+</div><div class="loop"><span><span class="phrase">修正の</span><span class="phrase">依頼</span></span></div></div>
+
+<div class="outer"><div>
+<div class="phase split"><div class="main">
+<div class="step"><b>単体テスト</b><span class="who">unit-tester</span><p>本体の骨組みを作り、UTを書く</p><code class="out">→ 骨組み、UT</code></div>
+<div class="step"><b>結合テスト</b><span class="who">integration-tester</span><p>骨組みができてからITを書く。設計書で「対象外」なら呼ばない</p><code class="out">→ IT</code></div>
+<a class="gate" href="#g2"><span class="no">G2</span><span><b>Red</b>UTとITがそろってから1回実行。未実装のために失敗するか。合格するとテストを固定</span></a>
+</div><div class="loop"><i></i><span>書いた<br>担当へ</span></div></div>
+<div class="phase"><div class="main last2">
+<div class="step"><b>実装</b><span class="who">api-implementer</span><p>テストを変えずに、本体を書いて通す</p><code class="out">→ src/main</code></div>
+<a class="gate" href="#g3"><span class="no">G3</span><span><b>Green</b>規約、全テスト、カバレッジ</span></a>
+</div><div class="loop"><span><span class="phrase">本体の</span><span class="phrase">問題</span></span></div></div>
+</div><div class="loop"><span><span class="phrase">テスト</span><span class="phrase">の問題</span><br>G2から<br>やり直し</span></div></div>
+
+<div class="solo"><div class="future">G4 レビュー（未実装）：設計の意図や責務の分け方の確認</div></div>
+<div class="solo"><div class="step"><b>報告</b><span class="who">進行役</span><p>変更点、ゲートの結果、残った課題を伝える</p></div></div>
+<div class="solo"><div class="human"><b>コミットとPRの依頼</b><br>頼まれたときだけ行う。G5に合格していないpushやPRの作成は、hookが利用者に確認する</div></div>
+<div class="phase"><div class="main">
+<a class="gate" href="#g5"><span class="no">G5</span><span><b>MRのサイズと内容</b>400行以内、テストを含めて700行以内。コミットメッセージの形式。G3の後の変更なし</span></a>
+</div><div class="stop">分割を提案</div></div>
+<div class="solo last"><div class="human"><b>PRのレビューとマージ</b></div></div>
+</main></div>
+
+<section class="band"><h2>ゲートの中で見ていること</h2>
+<p><span>矢印の順に実行します。<code class="src">緑の札</code>は、その処理を書いたGoのファイルです。どれも<code>scripts/gate/</code>にあります。</span></p>
+<div class="g"><div><span class="no">共通</span><h3>全ゲートで行う</h3></div>
+<ol class="seq"><li><b>受け付け</b>ゲートの名前とtask-idを受け取る<code class="src">main.go</code></li><li><b>順番の確認</b>停止中でなく、前のゲートに合格している。G2からは設計の承認も必要<code class="src">main.go</code></li><li><b>設定の読み込み</b>項目の書き間違いや不足も調べる<code class="src">config.go</code></li><li class="wide"><b>変更の照合</b><ul><li>G1以降：G0の後に、設定や検査が変わっていない <code class="src">integrity.go</code></li><li>G2以降：承認された設計書から変わっていない <code class="src">design.go</code></li></ul></li><li><b>検査</b>下のG0からG5</li><li><b>結果の保存</b>合否と、続けて失敗した回数を<code>state.json</code>に書く<code class="src">state.go</code></li></ol>
+<p class="back">最後の行に<code>RESULT: PASS</code>などを出す。進行役はこの行で判断する</p></div>
+<div class="g" id="g0"><div><span class="no">G0</span><h3>事前チェック</h3></div>
+<ol class="seq"><li><b>設定と規約</b>設定ファイルが正しく、共有できる。規約の文書が空でない<code class="src">checks.go</code></li><li><b>検証の手段</b>ArchUnitのテストがある<code class="src">checks.go</code></li><li><b>作業の土台</b>マージ先と起点のコミットがある。<code>.work/</code>がgitの対象外<code class="src">checks.go</code></li><li><b>基準の記録</b>設定ファイル、ArchUnitのテスト、静的解析の設定などのハッシュを記録する<code class="src">integrity.go</code></li></ol>
+<p class="back"><b>戻り先</b>：利用者。推測で補わない</p></div>
+<div class="g" id="g1"><div><span class="no">G1</span><h3>設計</h3></div>
+<ol class="seq"><li class="wide"><b>必須項目</b><ul><li>API、認可、エラーなど10の節に内容がある</li><li>既存の呼び出し元への影響や、操作できるデータの範囲が書かれている</li><li>ひな形の記入欄が残っていない。「規約との食い違い」の欄も、なければ「なし」と書く</li></ul><code class="src">design.go</code></li><li><b>結合テストの表</b>IDと列の形式が正しい。なければ「対象外: 理由」<code class="src">integration.go</code></li><li><b>見込みの行数</b>上限を超えるなら、PRを分けるか「上限超過: 理由」を書く<code class="src">design.go</code></li><li><b>ルールID</b>共通ルールか、リポジトリの規約に実在する<code class="src">design.go</code></li></ol>
+<p class="back"><b>戻り先</b>：進行役。設計書を直す</p></div>
+<div class="g" id="approve"><div><span class="no">承認</span><h3>approve</h3></div>
+<ol class="seq"><li><b>利用者への確認</b>実行の前に、hookが利用者に確認する<code class="src">hook.go</code></li><li><b>設計書の再確認</b>G1と同じ検査をもう一度行う<code class="src">design.go</code></li><li><b>決定事項</b>利用者が決めたことが書かれている<code class="src">design.go</code></li><li><b>承認の記録</b>API、認可、処理の流れ、エラー、結合テスト、MRの分け方のハッシュを記録する<code class="src">design.go</code></li></ol>
+<p class="back">記録した6つの節を後から変えると、G2以降が不合格になる。元に戻すか、もう一度承認を得て<code>approve</code>を実行し、G2からやり直す</p></div>
+<div class="g" id="g2"><div><span class="no">G2</span><h3>Red</h3></div>
+<ol class="seq"><li><b>コンパイル</b>失敗したら、ここで止まる<code class="src">checks.go</code></li><li class="wide"><b>テストの結果</b><ul><li>設計書のITがすべて実行された <code class="src">integration.go</code></li><li>変更していないテストは成功</li><li>未実装とは別の原因（Springの起動、存在しないメソッドの参照など）で失敗していない</li><li>新しいテストが1件以上失敗（確認は1タスクに1回）。最初から成功したものは一覧で知らせる</li></ul><code class="src">testfirst.go</code></li><li><b>行数の表示</b>ここまでの変更行数を知らせる。不合格にはしない<code class="src">mergerequest.go</code></li><li><b>テストの固定</b>テストの置き場所にある全ファイルのハッシュを記録する<code class="src">testfirst.go</code></li></ol>
+<p class="back"><b>戻り先</b>：骨組みとUTはunit-tester、ITはintegration-tester。設計書の不備は進行役が直す。<br><b>動作を変えない変更</b>：<code>-no-behavior-change</code>を付け、全テストが最初から成功することを確かめる</p></div>
+<div class="g" id="g3"><div><span class="no">G3</span><h3>Green</h3></div>
+<ol class="seq"><li><b>内容の記録</b>検査を始める前のファイルの内容を記録する<code class="src">integrity.go</code></li><li><b>コンパイル</b>失敗したら、ここで止まる<code class="src">checks.go</code></li><li class="wide"><b>すぐ終わる検査</b><ul><li>G2の後にテストが変わっていない <code class="src">testfirst.go</code></li><li><code>@Disabled</code>などの無効化が増えていない</li><li>静的解析</li><li>ArchUnit</li></ul><code class="src">checks.go</code></li><li><b>全テスト</b>UTの後にITを実行し、結果のXMLを読む<code class="src">testfirst.go</code></li><li style="flex:1.5 1 190px"><b>結果の確認</b><ul><li>設計書のITがすべて実行された <code class="src">integration.go</code></li><li>行カバレッジが設定ファイルの基準以上 <code class="src">checks.go</code></li></ul></li></ol>
+<p class="back"><b>戻り先</b>：本体の問題はapi-implementerに戻す。UTの誤りとカバレッジ不足はunit-tester、ITの誤りと設計書との不一致はintegration-testerに戻し、G2からやり直す。本体とテストのどちらが正しいかは、設計書で判断する</p></div>
+<div class="g" id="g5"><div><span class="no">G5</span><h3>MRのサイズと内容</h3></div>
+<ol class="seq"><li><b>変更行数</b>コミット済みの追加行と削除行の合計。文書と自動生成コードは数えない<code class="src">mergerequest.go</code></li><li><b>変更の有無</b>コミットが1つ以上ある<code class="src">mergerequest.go</code></li><li><b>メッセージの形式</b><code>feat: 内容</code>のような、Conventional Commitsの形式。リポジトリごとに変えられる<code class="src">commit.go</code></li><li><b>内容の一致</b>コミットした内容が、G3で確かめた内容と同じ<code class="src">integrity.go</code></li></ol>
+<p class="back"><b>戻り先</b>：行数の超過は、進行役が積み重ねたPRへの分け方を提案する。2本目以降は<code>-target</code>で1つ前のブランチと比べる。コミットメッセージの誤りは、進行役が直す。G3の後で本体を変えていたら、G3からやり直す</p></div>
+</section>
+
+<section class="band mint"><h2>同じゲートで3回続けて不合格なら、人に戻す</h2>
+<p><span>同じ進め方を繰り返しても解決しない可能性が高いためです。G0は人が不足を補うものなので、回数に数えません。合格すると、そのゲートの回数は0に戻ります。</span></p>
+<ol class="seq"><li><b class="big">FAIL</b>1回目。原因を調べて差し戻す</li><li><b class="big">FAIL</b>2回目</li><li class="fill"><b class="big">STOP</b>3回目。どのゲートも実行できなくなる</li><li><b class="big">reset</b>利用者が原因を確かめ、再開を指示したときだけ。判定の基準の変更を認めるときにも使い、その場合はG0からやり直す</li></ol>
+<p style="margin:22px auto 0"><span>前のゲートに合格していなければ、次は実行できません。ゲートをやり直すと、それ以降の合格も取り消されます。</span></p>
+</section>
+
+<section class="band" id="hook"><h2>hookは、ゲートを通らない操作に気づかせる</h2>
+<p><span>ゲートは、実行されたときにしか働きません。hookはClaude Codeが道具を使う直前と、応答を終える前に自動で動き、その間を補います。ゲートの記録があるプロジェクトだけで働きます。判定は<code class="src">hook.go</code>にあります。</span></p>
+<table class="stack"><thead><tr><th>動き</th><th>対象の操作</th><th>理由</th></tr></thead><tbody>
+<tr><td><b>利用者に確認</b></td><td><code>approve</code>、<code>reset</code></td><td>承認と再開は、人が決めることのため</td></tr>
+<tr><td><b>利用者に確認</b></td><td>G5に合格していない、または確かめた後に内容が変わった状態での、pushとPRの作成</td><td>確かめていない内容を、気づかずに公開しないため</td></tr>
+<tr><td><b>利用者に確認</b></td><td><code>.work/</code>の削除と移動</td><td>失敗の回数や承認の記録も失われるため</td></tr>
+<tr><td><b>止める</b></td><td><code>state.json</code>と<code>gates/</code>への書き込み</td><td>結果を書き込めるのは、ゲートコマンドだけのため</td></tr>
+<tr><td><b>止める</b></td><td>api-implementerによる、テストと判定の基準の変更</td><td>テストを変えて合格させないため</td></tr>
+<tr><td><b>続けるよう求める</b></td><td>設計の承認の後、G3に合格する前に応答を終えること。ゲートの実行ごとに1回だけ</td><td>途中のまま「完了」と報告しないため</td></tr>
+</tbody></table>
+<p style="margin:22px auto 0"><span>hookは、うっかりを防ぐためのものです。別の書き方のコマンドなど、すり抜ける方法は残るため、合否はゲートが決めます。</span></p>
+</section>
+
+<section class="band"><div class="two">
+<div><h2>DBの動作は、ITだけで確かめる</h2><p>UTではDBに接続せず、メモリー上のDBも使いません。DBへのアクセスを担うクラスは、モックに置き換えます。</p>
+<table><thead><tr><th>担当</th><th>確かめること</th></tr></thead><tbody>
+<tr><td><b>UT</b></td><td>境界値、入力項目ごとの制約、分岐の網羅</td></tr>
+<tr><td><b>IT</b></td><td>結果の種類ごとの代表1件、DBへの保存と検索、同時更新の検出（既存のデータを更新する場合）など</td></tr>
+</tbody></table></div>
+<div><h2>UTとITが分かれていても使える</h2><p>UTはGroovy、ITはJUnitのように、言語やタスクが違うリポジトリでは、設定ファイルに次の項目を加えます。</p>
+<table><thead><tr><th>項目</th><th>書くこと</th></tr></thead><tbody>
+<tr><td><code>testSources</code></td><td>テストの置き場所。省略すると<code>src/test</code></td></tr>
+<tr><td><code>rules.integrationTest</code></td><td>ITの規約。省略するとUTの規約を読む</td></tr>
+<tr><td><code>commands.integrationTest</code><br><code>integrationTestResults</code></td><td>ITの実行コマンドと、結果の場所。片方だけは書けない</td></tr>
+</tbody></table></div>
+<div><h2>設計書のITは、名前で照合する</h2><p>書き忘れ、スキップ、設計書にないITを、G2とG3が検出します。ITを書かない場合は、設計書に「対象外: 理由」と書きます。</p>
+<ol class="seq col"><li><b>設計書の表</b><code>IT-01｜申込みが存在する｜200</code></li><li><b>テストのメソッド名か表示名</b>task-idとIDを含める<code>get_application_IT01_登録済みの申込みを取得できる</code></li><li class="fill"><b>ゲートの判定</b>IT-01に対応するテストが実行されたか</li></ol></div>
+<div><h2>PRを分けるときは積み重ねる</h2><p>1本のPRが1つのtask-idです。設計書もPRごとに作り、すべてのゲートを通します。</p>
+<ol class="seq col"><li><b>main</b></li><li><b>PR 1</b>マージ先はmain</li><li><b>PR 2</b>マージ先はPR 1のブランチ。複数のAPIにまたがるITは、流れがそろう最後のPRに入れる</li></ol></div>
+</div></section>
+
+<section class="band"><h2>担当どうしは、ファイルで受け渡す</h2>
+<p><span>エージェントは進行役と利用者の会話を見られません。必要な情報は、ファイルのパスか依頼文で渡します。規約の文書は要約させず、各担当が直接読みます。</span></p>
+<table class="stack"><thead><tr><th>担当</th><th>読むもの</th><th>作るもの</th><th>守ること</th></tr></thead><tbody>
+<tr><td><b>進行役</b></td><td>共通ルール、ITの選び方、設計、実装、テストの規約、context.md、挙がった本体のコード</td><td>design.md</td><td>エージェントの報告を合格の根拠にしない。利用者の返事を待たずに承認を記録しない</td></tr>
+<tr><td><b>code-scout</b></td><td>既存のコードとテスト</td><td>context.md</td><td>場所を挙げるだけで、設計の判断はしない</td></tr>
+<tr><td><b>unit-tester</b></td><td>design.md、context.md、共通ルール、UTと実装の規約</td><td>骨組み、UT</td><td>本体の処理を書かない。DBに接続しない。設計書にないテストを足さない</td></tr>
+<tr><td><b>integration-tester</b></td><td>design.md、context.md、ITの選び方、ITの規約、骨組み</td><td>IT</td><td>本体、骨組み、UTを変えない。設計書の表にないITを足さない</td></tr>
+<tr><td><b>api-implementer</b></td><td>design.md、context.md、共通ルール、実装の規約、骨組み、テスト</td><td>本体のコード</td><td>テストを変えない。設計書にない機能を足さない</td></tr>
+<tr><td><b>ゲートコマンド</b></td><td>設定ファイル、テスト結果、design.md</td><td>state.json、gates/</td><td>state.jsonとgates/には、ほかの担当は書き込まない</td></tr>
+</tbody></table>
+<h2 class="sub">当てはまる場合だけ読む文書</h2>
+<p><span>共通ルール（<code>common-rules.md</code>）の冒頭の表で決まります。設計のときに進行役が読み、unit-testerとapi-implementerにもパスを渡します。integration-testerに渡すのは、ファイルとイベントの文書だけです。</span></p>
+<table class="stack"><thead><tr><th>内容</th><th>文書</th><th>読む条件</th></tr></thead><tbody>
+<tr><td><b>入力の検証</b></td><td><code>validation.md</code></td><td>リクエストの項目（パス、クエリ、本文）を受け取る</td></tr>
+<tr><td><b>ファイル</b></td><td><code>files.md</code></td><td>ファイルを受け取る、読み込む、出力する、返す</td></tr>
+<tr><td><b>外部サービス</b></td><td><code>external-calls.md</code></td><td>外部サービスを呼び出す。既存の経路で送る種類や条件を増やす場合も含む</td></tr>
+<tr><td><b>イベント</b></td><td><code>events.md</code></td><td>Springのイベントを発行する、または受け取る</td></tr>
+</tbody></table>
+</section>
+<script>
+{for(const c of document.querySelectorAll('.stack td'))c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex].textContent}
+</script>
+</body></html>
