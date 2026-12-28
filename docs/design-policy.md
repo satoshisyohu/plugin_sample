@@ -127,7 +127,7 @@ UTとITで置き場所や実行コマンドが分かれているリポジトリ�
   "commands": {
     "compile": "./gradlew compileJava compileTestGroovy compileIntegrationTestJava",
     "unitTest": "./gradlew test",
-    "integrationTest": "./gradlew integrationTest jacocoTestReport"
+    "integrationTest": "./gradlew integrationTest jacocoTestReport -x test"
   },
   "testSources": ["src/test", "src/integrationTest"],
   "testResults": "build/test-results/test",
@@ -137,7 +137,7 @@ UTとITで置き場所や実行コマンドが分かれているリポジトリ�
 
 - `testSources`は、テストの置き場所である。省略すると`src/test`になる。テストの固定、新しいテストの判別、MRのテスト行数の集計に使うため、書き漏らすと、そこにあるテストの書き換えを検出できない。
 - `commands.integrationTest`と`integrationTestResults`は、両方を書くか、両方を省略する。省略した場合は、`commands.unitTest`でITも実行する。
-- UTとITのコマンドは、互いに依存させない。G2ではUTが失敗するため、ITのタスクがUTのタスクに依存していると、ITが実行されない。
+- `commands.integrationTest`には`-x test`を付け、UTのタスクを実行しない。G2ではUTが未実装のために失敗する。`integrationTest`や`jacocoTestReport`が`test`に依存していると、先に`test`が失敗し、ITが実行されないことがある。UTは直前に`commands.unitTest`で実行しているため、省いても確認は漏れない。
 - カバレッジのレポートは、後に実行する`commands.integrationTest`で作る。UTとITを合わせて測る場合は、両方の実行データを集計するようにビルドを設定する。
 
 ## 5. フェーズとゲート
