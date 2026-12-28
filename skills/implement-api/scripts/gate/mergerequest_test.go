@@ -17,6 +17,14 @@ func readyForMergeRequest(t *testing.T, root string) {
 	gitRun(t, root, "branch", "-f", "base")
 }
 
+// verifyAndCommit は、変更をG3まで合格させてからコミットする。
+func verifyAndCommit(t *testing.T, root string) {
+	t.Helper()
+	expect(t, root, "g2", exitPass, "")
+	expect(t, root, "g3", exitPass, "")
+	commit(t, root)
+}
+
 func TestMergeRequestSize(t *testing.T) {
 	const mainFile, testFile = "src/main/java/A.java", "src/test/java/ATest.java"
 	for name, tc := range map[string]struct {
@@ -39,7 +47,7 @@ func TestMergeRequestSize(t *testing.T) {
 			for file, n := range tc.files {
 				write(t, root, file, lines(n))
 			}
-			commit(t, root)
+			verifyAndCommit(t, root)
 			expect(t, root, "g5", tc.code, tc.want)
 		})
 	}
@@ -50,7 +58,7 @@ func TestMergeRequestCountsDeletions(t *testing.T) {
 	write(t, root, "A.java", lines(401))
 	readyForMergeRequest(t, root)
 	remove(t, root, "A.java")
-	commit(t, root)
+	verifyAndCommit(t, root)
 	expect(t, root, "g5", exitFail, "401行")
 }
 
@@ -68,7 +76,7 @@ func TestStackedMergeRequest(t *testing.T) {
 	commit(t, root)
 	gitRun(t, root, "branch", "first")
 	write(t, root, "B.java", lines(300))
-	commit(t, root)
+	verifyAndCommit(t, root)
 
 	for target, want := range map[string]struct {
 		code     int

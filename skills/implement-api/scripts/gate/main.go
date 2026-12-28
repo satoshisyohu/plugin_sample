@@ -93,6 +93,9 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	}
 
 	if command == "reset" {
+		if err := acceptCriteria(root, state, out); err != nil {
+			return exitError, err
+		}
 		state.reset()
 		return exitPass, state.save(workDir)
 	}
@@ -118,15 +121,12 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 
 	logDir := filepath.Join(workDir, "gates")
 	var checks []Check
-	switch command {
-	case "g0":
+	if command == "g0" {
 		checks = preflight(root, taskID, config, configErr, state)
-	case "g2":
-		checks = redChecks(root, logDir, config, state, opts.noBehaviorChange)
-	case "g3":
-		checks = greenChecks(root, logDir, config, state)
-	case "g5":
-		checks = mergeRequestChecks(root, config, opts.target)
+	} else if criteria := checkCriteria(root, config, state.Criteria); !criteria.Passed {
+		checks = []Check{criteria} // 緩められたコマンドを実行しても、判定にならない
+	} else {
+		checks = append([]Check{criteria}, runGate(command, root, logDir, config, state, opts)...)
 	}
 
 	passed := report(out, command, checks)
@@ -146,6 +146,49 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	default:
 		return exitFail, nil
 	}
+}
+
+func runGate(command, root, logDir string, config *Config, state *State, opts options) []Check {
+	switch command {
+	case "g2":
+		return redChecks(root, logDir, config, state, opts.noBehaviorChange)
+	case "g3":
+		// 検査の途中で変えられた場合も分かるよう、検査を始める前の内容を記録する。
+		tree, err := recordTree(root)
+		if err != nil {
+			return []Check{newCheck("確かめる内容の記録", err)}
+		}
+		checks := greenChecks(root, logDir, config, state)
+		if allPassed(checks) {
+			state.VerifiedTree = tree
+		}
+		return checks
+	default:
+		return mergeRequestChecks(root, config, state, opts.target)
+	}
+}
+
+// acceptCriteria は、判定の基準の変更を、利用者が認めたものとして受け入れる。
+// 以前の合格は古い基準によるものなので、G0からやり直させる。
+func acceptCriteria(root string, state *State, out io.Writer) error {
+	if state.Criteria == nil {
+		return nil
+	}
+	config, err := loadConfig(root)
+	if err != nil {
+		return err
+	}
+	changed, err := changedCriteria(root, config, state.Criteria)
+	if err != nil || len(changed) == 0 {
+		return err
+	}
+	fmt.Fprintln(out, "判定の基準の変更を受け入れました。G0からやり直してください:"+orNone(changed))
+	state.Criteria = nil
+	for name, g := range state.Gates {
+		g.Status = ""
+		state.Gates[name] = g
+	}
+	return nil
 }
 
 func gateIndex(name string) int {
