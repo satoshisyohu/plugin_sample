@@ -14,9 +14,9 @@
 
 ## 設計（進行役）
 
-- **読むもの**：[common-rules.md](common-rules.md)、[integration-tests.md](integration-tests.md)、`rules.design` の文書、`context.md` に挙がった本体のコード
+- **読むもの**：[common-rules.md](common-rules.md) と、その冒頭の表で当てはまる文書、[integration-tests.md](integration-tests.md)、`rules.design` の文書、`context.md` に挙がった本体のコード
 - **作るもの**：`.work/<task-id>/design.md`
-- **完了の条件**：テンプレートの全項目が埋まり、利用者が承認している
+- **完了の条件**：テンプレートの全項目が埋まり、利用者が承認している。「認可」の内容は、承認を得るときに必ず示す
 
 テストを先に書くため、変更するクラスのメソッドは、シグネチャまで決めます。ここが曖昧だと、テストと実装の両方がやり直しになります。
 
@@ -34,7 +34,7 @@
 
 - プロジェクトのルートの絶対パス
 - `design.md` と `context.md` の絶対パス
-- 共通ルール `common-rules.md`（この文書と同じフォルダ）の絶対パス。外部サービスを呼び出す場合は `external-calls.md` も
+- 共通ルール `common-rules.md`（この文書と同じフォルダ）と、その冒頭の表で当てはまる文書の絶対パス
 - `rules.unitTest` と `rules.implement` にある文書の絶対パス（骨組みの配置にも規約が必要なため）
 - 差し戻しの場合は、失敗したチェック名とログの絶対パス、本体の実装が済んでいるかどうか
 
@@ -44,7 +44,7 @@
 
 - プロジェクトのルートの絶対パス
 - `design.md` と `context.md` の絶対パス
-- `integration-tests.md`（この文書と同じフォルダ）の絶対パス
+- `integration-tests.md`（この文書と同じフォルダ）の絶対パス。ファイルまたはイベントを扱う場合は、`files.md` と `events.md` のうち当てはまるものも
 - `rules.integrationTest` にある文書の絶対パス。設定がなければ `rules.unitTest` の文書
 - `task-id` と、`unit-tester` が作った骨組みのファイルの一覧
 - 差し戻しの場合は、失敗したチェック名とログの絶対パス、本体の実装が済んでいるかどうか
@@ -57,7 +57,7 @@
 
 - プロジェクトのルートの絶対パス
 - `design.md` と `context.md` の絶対パス
-- 共通ルール `common-rules.md`（この文書と同じフォルダ）の絶対パス。外部サービスを呼び出す場合は `external-calls.md` も
+- 共通ルール `common-rules.md`（この文書と同じフォルダ）と、その冒頭の表で当てはまる文書の絶対パス
 - `rules.implement` にある文書の絶対パス
 - `unit-tester` が作った骨組みと、`unit-tester` と `integration-tester` が書いたテストのファイルの一覧
 - 差し戻しの場合は、失敗したチェック名とログの絶対パス
