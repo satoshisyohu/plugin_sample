@@ -60,10 +60,24 @@ EV-02を守ると、受け取る処理を増やしても、発行する側を変
 | 確かめること | 期待する結果 |
 |---|---|
 | 正常 | コミット後に、受け取る処理が1回だけ動く |
-| ロールバック | 受け取る処理が動かない |
+| コミットの失敗 | 受け取る処理が動かない |
 | 受け取る処理の失敗 | 本来の処理は成功し、更新も残る |
 
-- 表の3つはITで確かめる。コミットとロールバックには、DBが必要なため。受け取る処理の中の判断は、Springを起動せずにUTで確かめる。
+- 表の3つはITで確かめる。コミットには、DBが必要なため。受け取る処理の中の判断は、Springを起動せずにUTで確かめる。
+- コミットの失敗は、発行の後で、コミットの直前に例外を起こして確かめる。`setRollbackOnly()` でロールバックするだけでは、`BEFORE_COMMIT` で受け取る処理も動かないため、`AFTER_COMMIT` を書き間違えても気づけない。同じ理由で、`setRollbackOnly()` を使う既存のテストは、このITを省く根拠にならない。
+
+  ```java
+  assertThrows(IllegalStateException.class, () -> transactionTemplate.executeWithoutResult(tx -> {
+      service.cancel(id);
+      TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+          @Override
+          public void beforeCommit(boolean readOnly) {
+              throw new IllegalStateException("コミットの失敗");
+          }
+      });
+  }));
+  ```
+
 - ITのメソッドに `@Transactional` を付けない。最後にロールバックされるため、`AFTER_COMMIT` の処理が動かない。
 - 別のスレッドの結果は、上限の時間を決めて待つ（`verify(..., timeout(...))` など）。`Thread.sleep` は使わない。
 - 動かないことを確かめるときも、一定の時間待ってから判定する。すぐに判定すると、遅れて動いた場合を見逃す。
