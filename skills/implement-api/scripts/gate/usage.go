@@ -12,23 +12,54 @@ import (
 
 const usageFile = "usage.json"
 
-// taskUsage は、作業で使ったトークン数。作業が複数の会話にまたがることがあるため、会話ごとに分けて持つ。
+// taskUsage は、作業で使った費用。作業が複数の会話にまたがることがあるため、会話ごとに分けて持つ。
 type taskUsage struct {
+	cost
 	Sessions map[string]sessionUsage `json:"sessions"`
 }
 
 type sessionUsage struct {
-	Through time.Time `json:"through"` // どのゲートの実行までを数えたか
-	// Agents は、担当とモデルごとの使用量。単価は変わるため、金額ではなくトークン数で残す。
-	Agents map[string]map[string]tokens `json:"agents"`
+	cost
+	Through time.Time             `json:"through"` // どのゲートの実行までを数えたか
+	Agents  map[string]agentUsage `json:"agents"`
 }
 
-type tokens struct {
-	Calls      int `json:"calls"`
-	Input      int `json:"input"`
-	CacheRead  int `json:"cacheRead"`
-	CacheWrite int `json:"cacheWrite"`
-	Output     int `json:"output"`
+type agentUsage struct {
+	cost
+	Models map[string]modelUsage `json:"models"`
+}
+
+// modelUsage には、単価が変わっても比べられるように、トークン数も残す。
+type modelUsage struct {
+	cost
+	Calls        int `json:"calls"`
+	Input        int `json:"input"`
+	CacheRead    int `json:"cacheRead"`
+	CacheWrite5m int `json:"cacheWrite5m"`
+	CacheWrite1h int `json:"cacheWrite1h"`
+	Output       int `json:"output"`
+}
+
+type cost struct {
+	USD      dollars `json:"usd"`
+	Unpriced int     `json:"unpricedCalls,omitempty"` // 単価が分からず、金額に含めていない応答の数
+}
+
+func (c *cost) add(other cost) {
+	c.USD += other.USD
+	c.Unpriced += other.Unpriced
+}
+
+type responseUsage struct {
+	Input         int `json:"input_tokens"`
+	CacheRead     int `json:"cache_read_input_tokens"`
+	CacheWrite    int `json:"cache_creation_input_tokens"`
+	CacheCreation struct {
+		Hour int `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
+	Output int    `json:"output_tokens"`
+	Speed  string `json:"speed"`
+	Geo    string `json:"inference_geo"`
 }
 
 // transcriptLine は、Claude Codeが残す会話の記録のうち、集計に使うもの。
@@ -38,18 +69,13 @@ type transcriptLine struct {
 	Agent     string    `json:"attributionAgent"`
 	Sidechain bool      `json:"isSidechain"`
 	Message   struct {
-		ID    string `json:"id"`
-		Model string `json:"model"`
-		Usage struct {
-			Input      int `json:"input_tokens"`
-			CacheRead  int `json:"cache_read_input_tokens"`
-			CacheWrite int `json:"cache_creation_input_tokens"`
-			Output     int `json:"output_tokens"`
-		} `json:"usage"`
+		ID    string        `json:"id"`
+		Model string        `json:"model"`
+		Usage responseUsage `json:"usage"`
 	} `json:"message"`
 }
 
-// recordUsage は、最初のゲートから最後のゲートまでに使ったトークン数を記録する。
+// recordUsage は、最初のゲートから最後のゲートまでに使った費用を記録する。
 // 同じ会話には別の話題も混ざるため、ゲートの後のやり取りは数えない。
 func recordUsage(input hookInput, tasks []task) error {
 	if input.SessionID == "" || input.TranscriptPath == "" {
@@ -72,14 +98,19 @@ func recordUsage(input hookInput, tasks []task) error {
 		if usage.Sessions[input.SessionID].Through.Equal(through) {
 			continue
 		}
-		agents, err := countTokens(input.TranscriptPath, from, through)
+		session, err := countUsage(input.TranscriptPath, from, through)
 		if err != nil {
 			return err
 		}
-		if len(agents) == 0 {
+		if len(session.Agents) == 0 {
 			continue
 		}
-		usage.Sessions[input.SessionID] = sessionUsage{Through: through, Agents: agents}
+		session.Through = through
+		usage.Sessions[input.SessionID] = session
+		usage.cost = cost{}
+		for _, s := range usage.Sessions {
+			usage.add(s.cost)
+		}
 		if err := writeJSON(path, usage); err != nil {
 			return err
 		}
@@ -100,8 +131,9 @@ func loadUsage(path string) (taskUsage, error) {
 	return usage, err
 }
 
-// countTokens は、進行役の記録と、同じ名前のフォルダにある各担当の記録を集計する。
-func countTokens(transcript string, from, through time.Time) (map[string]map[string]tokens, error) {
+// countUsage は、進行役の記録と、同じ名前のフォルダにある各担当の記録を集計する。
+func countUsage(transcript string, from, through time.Time) (sessionUsage, error) {
+	session := sessionUsage{Agents: map[string]agentUsage{}}
 	files := []string{transcript}
 	dir := filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "subagents")
 	err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
@@ -111,7 +143,7 @@ func countTokens(transcript string, from, through time.Time) (map[string]map[str
 		return err
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+		return session, err
 	}
 
 	// 1回の応答が複数の行に分かれ、同じ使用量が繰り返し書かれるため、応答のIDごとに1回だけ数える。
@@ -119,8 +151,8 @@ func countTokens(transcript string, from, through time.Time) (map[string]map[str
 	for _, f := range files {
 		err := eachLine(f, func(line []byte) error {
 			var l transcriptLine
-			// 集計に関係のない行は形式が違うことがあるため、読めなくても止めない。
-			if json.Unmarshal(line, &l) != nil || l.Type != "assistant" || l.Message.ID == "" {
+			// 集計に関係のない行は形式が違うことがあるため、読めなくても止めない。<synthetic>は、APIを呼ばずに作られた応答。
+			if json.Unmarshal(line, &l) != nil || l.Type != "assistant" || l.Message.ID == "" || l.Message.Model == "<synthetic>" {
 				return nil
 			}
 			if !l.Timestamp.Before(from) && !l.Timestamp.After(through) {
@@ -129,11 +161,10 @@ func countTokens(transcript string, from, through time.Time) (map[string]map[str
 			return nil
 		})
 		if err != nil {
-			return nil, err
+			return session, err
 		}
 	}
 
-	agents := map[string]map[string]tokens{}
 	for _, l := range responses {
 		name := l.Agent
 		if name == "" && !l.Sidechain {
@@ -141,12 +172,29 @@ func countTokens(transcript string, from, through time.Time) (map[string]map[str
 		} else if name == "" {
 			name = "unknown"
 		}
-		if agents[name] == nil {
-			agents[name] = map[string]tokens{}
+		agent, ok := session.Agents[name]
+		if !ok {
+			agent.Models = map[string]modelUsage{}
 		}
-		sum, u := agents[name][l.Message.Model], l.Message.Usage
-		agents[name][l.Message.Model] = tokens{sum.Calls + 1, sum.Input + u.Input, sum.CacheRead + u.CacheRead,
-			sum.CacheWrite + u.CacheWrite, sum.Output + u.Output}
+		u := l.Message.Usage
+		var c cost
+		if usd, ok := responseCost(l.Message.Model, u); ok {
+			c.USD = usd
+		} else {
+			c.Unpriced = 1
+		}
+		m := agent.Models[l.Message.Model]
+		m.add(c)
+		m.Calls++
+		m.Input += u.Input
+		m.CacheRead += u.CacheRead
+		m.CacheWrite5m += u.CacheWrite - u.CacheCreation.Hour
+		m.CacheWrite1h += u.CacheCreation.Hour
+		m.Output += u.Output
+		agent.Models[l.Message.Model] = m
+		agent.add(c)
+		session.Agents[name] = agent
+		session.add(c)
 	}
-	return agents, nil
+	return session, nil
 }

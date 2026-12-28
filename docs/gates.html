@@ -167,7 +167,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <tr><td><b>止める</b></td><td><code>state.json</code>や<code>gates/</code>など、ゲートの記録への書き込み</td><td>結果を書き込めるのは、ゲートコマンドだけのため</td></tr>
 <tr><td><b>止める</b></td><td>api-implementerによる、テストと判定の基準の変更</td><td>テストを変えて合格させないため</td></tr>
 <tr><td><b>続けるよう求める</b></td><td>設計の承認の後、G3に合格する前に応答を終えること。ゲートの実行ごとに1回だけ</td><td>途中のまま「完了」と報告しないため</td></tr>
-<tr><td><b>記録する</b></td><td>応答を終えるとき、担当ごとのトークン数を<code>usage.json</code>に書く <code class="src">usage.go</code></td><td>費用のかかる段階を調べ、改善に使うため</td></tr>
+<tr><td><b>記録する</b></td><td>応答を終えるとき、担当ごとの費用（ドルの目安）を<code>usage.json</code>に書く <code class="src">usage.go</code> <code class="src">pricing.go</code></td><td>費用のかかる段階を調べ、改善に使うため</td></tr>
 </tbody></table>
 <p style="margin:22px auto 0"><span>hookは、うっかりを防ぐためのものです。別の書き方のコマンドなど、すり抜ける方法は残るため、合否はゲートが決めます。</span></p>
 </section>

@@ -68,10 +68,11 @@ func TestUsage(t *testing.T) {
 	from, through := entries[0].Time, entries[len(entries)-1].Time
 
 	transcript := filepath.Join(t.TempDir(), "s1.jsonl")
-	line := func(id, agent string, at time.Time, output int) string {
+	line := func(id, agent, model string, at time.Time, output int) string {
 		return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"attributionAgent":%q,"isSidechain":%t,`+
-			`"message":{"id":%q,"model":"m","usage":{"input_tokens":1,"cache_read_input_tokens":2,"cache_creation_input_tokens":3,"output_tokens":%d}}}`+"\n",
-			at.Format(time.RFC3339Nano), agent, agent != "", id, output)
+			`"message":{"id":%q,"model":%q,"usage":{"input_tokens":1000,"cache_read_input_tokens":20000,"cache_creation_input_tokens":3000,`+
+			`"cache_creation":{"ephemeral_5m_input_tokens":1000,"ephemeral_1h_input_tokens":2000},"output_tokens":%d}}}`+"\n",
+			at.Format(time.RFC3339Nano), agent, agent != "", id, model, output)
 	}
 	put := func(path string, lines ...string) {
 		t.Helper()
@@ -84,11 +85,13 @@ func TestUsage(t *testing.T) {
 	}
 	put(transcript,
 		`{"type":"user","message":{"content":"形式の違う行"}}`+"\n", "壊れた行\n",
-		line("before", "", from.Add(-time.Minute), 1000),
-		line("a", "", from, 10), line("a", "", from, 10), // 同じ応答が2行に分かれる
-		line("b", "", through, 5),
-		line("after", "", through.Add(time.Minute), 1000))
-	put(filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "subagents/agent-x.jsonl"), line("c", "p:unit-tester", through, 7))
+		line("before", "", "claude-opus-5-6", from.Add(-time.Minute), 1000),
+		line("a", "", "claude-opus-5-6", from, 1000), line("a", "", "claude-opus-5-6", from, 1000), // 同じ応答が2行に分かれる
+		line("b", "", "claude-opus-5-6", through, 500),
+		line("after", "", "claude-opus-5-6", through.Add(time.Minute), 1000))
+	put(filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "subagents/agent-x.jsonl"),
+		line("c", "p:unit-tester", "claude-haiku-5-5", through, 700), line("d", "p:unit-tester", "unknown-model", through, 7),
+		line("e", "p:unit-tester", "<synthetic>", through, 0))
 
 	stop := func(session, path string) {
 		hook(t, root, map[string]any{"hook_event_name": "Stop", "session_id": session, "transcript_path": path})
@@ -101,10 +104,38 @@ func TestUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := json.Marshal(usage.Sessions["s1"].Agents)
-	const want = `{"main":{"m":{"calls":2,"input":2,"cacheRead":4,"cacheWrite":6,"output":15}},` +
-		`"p:unit-tester":{"m":{"calls":1,"input":1,"cacheRead":2,"cacheWrite":3,"output":7}}}`
+	// main：入力 (1000 + 1000×1.25 + 2000×2)×2回×$4、読み取り 20000×2回×$0.20、出力 1500×$20（100万トークンあたり）
+	const want = `{"main":{"usd":0.0880,"models":{"claude-opus-5-6":{"usd":0.0880,"calls":2,"input":2000,"cacheRead":40000,` +
+		`"cacheWrite5m":2000,"cacheWrite1h":4000,"output":1500}}},` +
+		`"p:unit-tester":{"usd":0.0012,"unpricedCalls":1,"models":{` +
+		`"claude-haiku-5-5":{"usd":0.0012,"calls":1,"input":1000,"cacheRead":20000,"cacheWrite5m":1000,"cacheWrite1h":2000,"output":700},` +
+		`"unknown-model":{"usd":0.0000,"unpricedCalls":1,"calls":1,"input":1000,"cacheRead":20000,"cacheWrite5m":1000,"cacheWrite1h":2000,"output":7}}}}`
 	if string(got) != want || len(usage.Sessions) != 1 {
 		t.Errorf("集計 %s（会話 %d件）\n期待値 %s", got, len(usage.Sessions), want)
+	}
+	if total := fmt.Sprintf("%.4f %d", usage.USD, usage.Unpriced); total != "0.0892 1" {
+		t.Errorf("合計 %s", total)
+	}
+}
+
+func TestResponseCost(t *testing.T) {
+	const million = 1_000_000
+	for _, c := range []struct {
+		name, model string
+		usage       responseUsage
+		want        string
+	}{
+		{"日付つきのモデル名", "claude-haiku-4-5-20251001", responseUsage{Output: million}, "5.0000 true"},
+		{"長い入力", "claude-haiku-5-5", responseUsage{Input: 1, CacheRead: 100_000, Output: million}, "2.5050 true"},
+		{"長い入力の境目", "claude-haiku-5-5", responseUsage{CacheRead: 100_000, Output: million}, "0.5010 true"},
+		{"高速モードと地域の指定", "claude-opus-5-5", responseUsage{CacheRead: million, Output: million, Speed: "fast", Geo: "us"}, "44.4400 true"},
+		{"高速モードのないモデル", "claude-sonnet-5-6", responseUsage{Output: million, Speed: "fast"}, "0.0000 false"},
+		{"ほかのクラウドのモデル名", "us.anthropic.claude-opus-5-6", responseUsage{Output: million}, "0.0000 false"},
+	} {
+		usd, ok := responseCost(c.model, c.usage)
+		if got := fmt.Sprintf("%.4f %t", usd, ok); got != c.want {
+			t.Errorf("%s: %s（期待値 %s）", c.name, got, c.want)
+		}
 	}
 }
 

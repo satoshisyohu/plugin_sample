@@ -56,7 +56,7 @@ func runHook(in io.Reader, out io.Writer, projectDir string) error {
 	if input.Event == "Stop" {
 		// 会話の記録の形式は公開された仕様ではない。読めなくても、作業は止めない。
 		if err := recordUsage(input, tasks); err != nil {
-			fmt.Fprintln(os.Stderr, "トークン数を記録できません:", err)
+			fmt.Fprintln(os.Stderr, "費用を記録できません:", err)
 		}
 		reason, err := stopReason(input, tasks)
 		if err != nil || reason == "" {
