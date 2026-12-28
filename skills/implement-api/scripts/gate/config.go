@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -40,6 +41,8 @@ type Config struct {
 	MergeRequest struct {
 		Target    string   `json:"target"`    // マージ先。例: origin/main
 		Generated []string `json:"generated"` // 自動生成コードの場所（glob）
+		// CommitPattern は、Conventional Commits以外の決まりがあるリポジトリだけが指定する、見出しの正規表現。
+		CommitPattern string `json:"commitPattern"`
 	} `json:"mergeRequest"`
 }
 
@@ -124,6 +127,9 @@ func (c *Config) validate() error {
 	// "-" で始まる値は、gitのオプションとして解釈されてしまう。
 	if t := c.MergeRequest.Target; strings.TrimSpace(t) == "" || strings.HasPrefix(t, "-") {
 		errs = append(errs, fmt.Errorf("mergeRequest.target にマージ先のブランチを指定してください: %q", t))
+	}
+	if _, err := regexp.Compile(c.MergeRequest.CommitPattern); err != nil {
+		errs = append(errs, fmt.Errorf("mergeRequest.commitPattern を正規表現として読めません: %w", err))
 	}
 	return errors.Join(errs...)
 }

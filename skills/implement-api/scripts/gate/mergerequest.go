@@ -45,7 +45,7 @@ func (s changeSize) limit() int {
 	return maxLines
 }
 
-// mergeRequestChecks（G5）は、MRに含まれるコミット済みの変更が上限以内かを検証する。
+// mergeRequestChecks（G5）は、MRに含まれるコミット済みの変更が上限以内で、確かめた内容と同じかを検証する。
 // stackedOn は、積み重ねたPRの1つ前のブランチ。空なら設定ファイルのマージ先と比べる。
 func mergeRequestChecks(root string, config *Config, state *State, stackedOn string) []Check {
 	target := config.MergeRequest.Target
@@ -67,7 +67,12 @@ func mergeRequestChecks(root string, config *Config, state *State, stackedOn str
 	if !check.Passed {
 		check.Detail += "\nMRを分割してください。分割できない場合は、人に判断を求めてください"
 	}
-	return []Check{check, newCheck("変更の有無", requireCommits(root, target)), checkVerifiedContent(root, state.VerifiedTree)}
+	return []Check{
+		check,
+		newCheck("変更の有無", requireCommits(root, target)),
+		newCheck("コミットメッセージ", checkCommitMessages(root, target, config)),
+		checkVerifiedContent(root, state.VerifiedTree),
+	}
 }
 
 // measureChange は、比較先から分岐した後の、コミット済みの追加行と削除行を数える。

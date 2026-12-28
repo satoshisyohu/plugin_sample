@@ -92,7 +92,7 @@ func TestOnlyVerifiedContentIsAccepted(t *testing.T) {
 		"G3の後の追加":  {func(t *testing.T, r string) { write(t, r, "src/main/java/B.java", "x"); commit(t, r) }, exitFail, "B.java（G3の後に追加）"},
 		"コミット漏れ": {func(t *testing.T, r string) {
 			gitRun(t, r, "add", "src/test", "results-fixture")
-			gitRun(t, r, "commit", "-q", "-m", "c")
+			gitRun(t, r, "commit", "-q", "-m", "test: c")
 		}, exitFail, "A.java（コミットされていない）"},
 		"文書と隠しファイル": {func(t *testing.T, r string) {
 			commit(t, r)
