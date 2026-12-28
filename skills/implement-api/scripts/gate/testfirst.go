@@ -44,8 +44,13 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 		return []Check{compile, newCheck("変更したテスト", err)}
 	}
 
+	var alreadyPassing []string
+	if !noBehaviorChange && !state.RedConfirmed {
+		alreadyPassing = newPassingTests(root, state.BaseCommit, results, changed)
+	}
+
 	checks := []Check{compile, checkIntegrationTests(filepath.Dir(logDir), state.TaskID, integration.results)}
-	for _, c := range judgeRed(results, changed, state.RedConfirmed, noBehaviorChange) {
+	for _, c := range judgeRed(results, changed, alreadyPassing, state.RedConfirmed, noBehaviorChange) {
 		c.Log = log
 		checks = append(checks, c)
 	}
@@ -54,6 +59,12 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 			return checks
 		}
 	}
+
+	size, err := measureWorkingTree(root, state.BaseCommit, config)
+	if err != nil {
+		return append(checks, newCheck("ここまでの行数", err))
+	}
+	checks = append(checks, Check{Name: "ここまでの行数", Passed: true, Detail: size.String()})
 
 	snapshot, err := snapshotTests(root, config)
 	if err != nil {
@@ -70,7 +81,7 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 	return append(checks, fixed)
 }
 
-func judgeRed(results []testCase, changed []string, redConfirmed, noBehaviorChange bool) []Check {
+func judgeRed(results []testCase, changed, alreadyPassing []string, redConfirmed, noBehaviorChange bool) []Check {
 	var unexpected, brokenSetup []string
 	red := 0
 	for _, r := range results {
@@ -102,7 +113,39 @@ func judgeRed(results []testCase, changed []string, redConfirmed, noBehaviorChan
 	if red == 0 {
 		check.Detail = "追加または変更したテストが1件も失敗していません。未実装の動作を確かめるテストが必要です"
 	}
+	if len(alreadyPassing) > 0 {
+		// 入力の検証のように、骨組みだけで成功する正当なテストもあるため、不合格にはしない。
+		check.Detail += fmt.Sprintf("\n実装前から成功している新しいテスト %d件%s", len(alreadyPassing), orNone(alreadyPassing))
+	}
 	return append(checks, check)
+}
+
+// newPassingTests は、追加されたテストのうち、実装の前から成功しているものを返す。
+// 起点のファイルに同じ名前があれば、既存のテストとみなす。名前を持たないパラメーター化テストは、既存のファイルでは区別できないため除く。
+func newPassingTests(root, baseCommit string, results []testCase, changed []string) []string {
+	before := map[string]string{}
+	var passing []string
+	for _, r := range results {
+		file := r.sourceFile(changed)
+		if file == "" || r.failed() || r.Skipped != nil {
+			continue
+		}
+		old, ok := before[file]
+		if !ok {
+			old, _ = git(root, "show", baseCommit+":./"+file) // 新しいファイルは起点にないため、空になる
+			before[file] = old
+		}
+		name := r.Name
+		if i := strings.IndexAny(name, "(["); i >= 0 {
+			name = strings.TrimSpace(name[:i])
+		}
+		if old != "" && strings.Contains(old, name) {
+			continue
+		}
+		passing = append(passing, r.String())
+	}
+	sort.Strings(passing)
+	return passing
 }
 
 // checkSnapshot（G3）は、G2の後にテストが書き換えられていないことを確かめる。
@@ -221,18 +264,20 @@ func (c testCase) setupFailed() bool {
 	return false
 }
 
-// definedIn は、テストのクラスが files のいずれかで定義されているかを返す。
-func (c testCase) definedIn(files []string) bool {
+func (c testCase) definedIn(files []string) bool { return c.sourceFile(files) != "" }
+
+// sourceFile は、files のうち、テストのクラスを定義しているファイルを返す。なければ空を返す。
+func (c testCase) sourceFile(files []string) string {
 	class, _, _ := strings.Cut(c.Class, "$") // @Nested のクラスは、外側のクラスのファイルにある
 	path := "/" + strings.ReplaceAll(class, ".", "/")
 	for _, f := range files {
 		for _, ext := range sourceExtensions {
 			if strings.HasSuffix("/"+f, path+ext) {
-				return true
+				return f
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 // testRun は、テストのコマンドを1回実行した結果。

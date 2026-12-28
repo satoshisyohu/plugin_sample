@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -21,6 +24,19 @@ type changeSize struct {
 }
 
 func (s changeSize) total() int { return s.tests + s.others }
+
+func (s changeSize) String() string {
+	return fmt.Sprintf("%d行（テスト以外 %d行、テスト %d行）、上限 %d行", s.total(), s.others, s.tests, s.limit())
+}
+
+func (s changeSize) add(file string, lines int, config *Config) changeSize {
+	if config.isTestFile(file) || strings.HasSuffix(file, "_test.go") {
+		s.tests += lines
+	} else {
+		s.others += lines
+	}
+	return s
+}
 
 func (s changeSize) limit() int {
 	if s.tests > 0 {
@@ -46,8 +62,7 @@ func mergeRequestChecks(root string, config *Config, stackedOn string) []Check {
 	check := Check{
 		Name:   "変更行数",
 		Passed: size.total() <= size.limit(),
-		Detail: fmt.Sprintf("%d行（テスト以外 %d行、テスト %d行）、上限 %d行、比較先 %s",
-			size.total(), size.others, size.tests, size.limit(), target),
+		Detail: fmt.Sprintf("%s、比較先 %s", size, target),
 	}
 	if !check.Passed {
 		check.Detail += "\nMRを分割してください。分割できない場合は、人に判断を求めてください"
@@ -55,16 +70,53 @@ func mergeRequestChecks(root string, config *Config, stackedOn string) []Check {
 	return []Check{check, newCheck("変更の有無", requireCommits(root, target))}
 }
 
-// measureChange は、比較先から分岐した後の追加行と削除行を数える。
+// measureChange は、比較先から分岐した後の、コミット済みの追加行と削除行を数える。
 func measureChange(root, target string, config *Config) (changeSize, error) {
-	args := []string{"diff", "--numstat", "-z", "--no-renames", "--no-ext-diff",
-		target + "...HEAD", "--", ":(top)"}
+	return measureDiff(root, target+"...HEAD", config)
+}
+
+// measureWorkingTree は、起点のコミットからの変更を、コミットしていないものも含めて数える。
+func measureWorkingTree(root, baseCommit string, config *Config) (changeSize, error) {
+	size, err := measureDiff(root, baseCommit, config)
+	if err != nil {
+		return changeSize{}, err
+	}
+	args := append([]string{"ls-files", "-z", "--others", "--exclude-standard", "--"}, countedPaths(config)...)
+	untracked, err := git(root, args...)
+	if err != nil {
+		return changeSize{}, err
+	}
+	for _, f := range splitNUL(untracked) {
+		data, err := os.ReadFile(filepath.Join(root, f))
+		if err != nil {
+			return changeSize{}, err
+		}
+		if bytes.IndexByte(data, 0) >= 0 {
+			continue // バイナリには行数がない
+		}
+		lines := bytes.Count(data, []byte("\n"))
+		if len(data) > 0 && data[len(data)-1] != '\n' {
+			lines++
+		}
+		size = size.add(f, lines, config)
+	}
+	return size, nil
+}
+
+// countedPaths は、ドキュメントと自動生成コードを除くパスの指定を返す。
+func countedPaths(config *Config) []string {
+	paths := []string{":(top)"}
 	for _, p := range documentPatterns {
-		args = append(args, ":(top,exclude,glob)"+p)
+		paths = append(paths, ":(top,exclude,glob)"+p)
 	}
 	for _, p := range config.MergeRequest.Generated {
-		args = append(args, ":(exclude,glob)"+p)
+		paths = append(paths, ":(exclude,glob)"+p)
 	}
+	return paths
+}
+
+func measureDiff(root, revision string, config *Config) (changeSize, error) {
+	args := append([]string{"diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", revision, "--"}, countedPaths(config)...)
 	out, err := git(root, args...)
 	if err != nil {
 		return changeSize{}, err
@@ -84,11 +136,7 @@ func measureChange(root, target string, config *Config) (changeSize, error) {
 		if err := errors.Join(addErr, delErr); err != nil {
 			return changeSize{}, err
 		}
-		if config.isTestFile(fields[2]) || strings.HasSuffix(fields[2], "_test.go") {
-			size.tests += added + deleted
-		} else {
-			size.others += added + deleted
-		}
+		size = size.add(fields[2], added+deleted, config)
 	}
 	return size, nil
 }
