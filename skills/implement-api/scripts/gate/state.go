@@ -23,11 +23,12 @@ type State struct {
 	StoppedAt  string `json:"stoppedAt,omitempty"`
 	// RedConfirmed は、新しいテストが未実装のために失敗することを確認済みかどうか。
 	// 実装後に足したテストは最初から成功するため、確認は1タスクにつき1回だけとする。
-	RedConfirmed bool                 `json:"redConfirmed"`
-	TestSnapshot map[string]string    `json:"testSnapshot,omitempty"` // G2に合格したときのテストのハッシュ
-	Criteria     map[string]string    `json:"criteria,omitempty"`     // G0に初めて合格したときの、判定の基準のハッシュ
-	VerifiedTree string               `json:"verifiedTree,omitempty"` // G3に合格したときの内容（gitのツリー）
-	Gates        map[string]GateState `json:"gates"`
+	RedConfirmed   bool                 `json:"redConfirmed"`
+	TestSnapshot   map[string]string    `json:"testSnapshot,omitempty"`   // G2に合格したときのテストのハッシュ
+	Criteria       map[string]string    `json:"criteria,omitempty"`       // G0に初めて合格したときの、判定の基準のハッシュ
+	ApprovedDesign map[string]string    `json:"approvedDesign,omitempty"` // 利用者が承認した設計書の、節ごとのハッシュ
+	VerifiedTree   string               `json:"verifiedTree,omitempty"`   // G3に合格したときの内容（gitのツリー）
+	Gates          map[string]GateState `json:"gates"`
 }
 
 type GateState struct {
@@ -76,6 +77,15 @@ func (s *State) begin(index int) {
 		if i == 0 {
 			g.Status = statusRunning
 		}
+		s.Gates[name] = g
+	}
+}
+
+// cancelAfter は、指定したゲートより後のゲートの合格を取り消す。
+func (s *State) cancelAfter(gate string) {
+	for _, name := range gateOrder[gateIndex(gate)+1:] {
+		g := s.Gates[name]
+		g.Status = ""
 		s.Gates[name] = g
 	}
 }

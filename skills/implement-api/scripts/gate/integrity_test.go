@@ -64,6 +64,7 @@ func TestResetAcceptsCriteriaChange(t *testing.T) {
 	expect(t, root, "reset", exitPass, "checkstyle.xml（変更）")
 	expect(t, root, "g3", exitError, "g2 に合格していない")
 	expect(t, root, "g0", exitPass, "判定の基準の記録")
+	expect(t, root, "g1", exitPass, "")
 	expect(t, root, "g2", exitPass, "")
 	expect(t, root, "g3", exitPass, "")
 }

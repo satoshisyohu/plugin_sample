@@ -19,7 +19,7 @@ description: >-
 次のコマンドを実行します。ルートは絶対パスで書きます。`$PWD` などの変数を使うと、実行の許可を求められて止まることがあります。
 
 ```sh
-go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project <プロジェクトのルート> <g0|g2|g3|g5> <task-id>
+go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project <プロジェクトのルート> <g0|g1|approve|g2|g3|g5> <task-id>
 ```
 
 `go run` は、0以外の終了コードをすべて1にします。そのため、最終行の `RESULT` で判断します。
@@ -39,7 +39,7 @@ go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project <プロジェクトの�
 
 1. **準備**：依頼から短い `task-id` を決め（例: `cancel-application`）、G0を実行する。不足があれば、推測で補わずに利用者に伝えて止まる。規約がないまま進めると、一般的な構成を当てはめてしまうため。
 2. **調査**：`springboot-dev:code-scout` に、参考になる既存コードの場所を `.work/<task-id>/context.md` にまとめさせる。その前に、進行役がソースコードを開いたり、ファイルの一覧を取ったりしない。先に読むと、任せた分のトークンが無駄になるため。利用者が変更箇所を具体的に示した場合だけ省き、自分で `context.md` に場所を書く。
-3. **設計**：`.claude/springboot-dev.json` の `rules.design` にある文書と、`context.md` に挙がった箇所を読む。設計に必要なのは本体のコードであり、テストの書き方はテストの担当が読む。ITの選び方は [integration-tests.md](references/integration-tests.md) に従う。[design.template.md](assets/design.template.md) に沿って `.work/<task-id>/design.md` を書き、要点を利用者に示して承認を得る。承認の後で設計書を変える場合の扱いは、phases.md に従う。
+3. **設計**：`.claude/springboot-dev.json` の `rules.design` にある文書と、`context.md` に挙がった箇所を読む。設計に必要なのは本体のコードであり、テストの書き方はテストの担当が読む。ITの選び方は [integration-tests.md](references/integration-tests.md) に従う。[design.template.md](assets/design.template.md) に沿って `.work/<task-id>/design.md` を書き、G1を実行する。合格したら、要点を利用者に示して承認を得る。承認されたら「決定事項」を書き、`approve` を実行する。`approve` は、承認した内容を記録するコマンドで、これがないとG2に進めない。利用者の返事を待たずに実行しない。
 4. **テスト**：`springboot-dev:unit-tester` に、本体の骨組みと単体テスト（UT）を書かせる。その後、`springboot-dev:integration-tester` に結合テスト（IT）を書かせる。ITは骨組みを使うことがあり、同じフォルダでビルドも実行するため、2つを同時には進めない。設計書でITが「対象外」なら、`integration-tester` は呼ばない。両方が終わったらG2を実行し、新しいテストが未実装のために失敗することを確かめる。合格すると、テストの内容が固定される。出力の「実装前から成功している新しいテスト」と「ここまでの行数」を確かめてから、実装に進む。
 5. **実装**：`springboot-dev:api-implementer` に、テストを通す実装を書かせる。終わったらG3を実行する。
 6. **報告**：変更したファイル、各ゲートの結果、承認の後で設計書に加えた変更、残っている課題を伝える。
@@ -83,4 +83,5 @@ MRを分ける場合は、積み重ねたPR（stacked PR）にします。2本�
 - リポジトリの規約は `rules` に書かれたパスから読む。共通ルールと矛盾する場合は、リポジトリの規約を優先する。層の名前や配置先は、リポジトリごとに違うため、このスキルや一般的な慣習から補わない。
 - リポジトリの規約どうし、または規約と既存コードが食い違う場合は、利用者に確認する。
 - 規約の文書、`.claude/springboot-dev.json`、静的解析の設定、アーキテクチャのテストを、ゲートに合格するために変更しない。変更が必要だと考えた場合は、理由を添えて利用者に相談する。G0の後に変えると、ゲートが不合格にする。
+- 承認された設計書のうち、API、認可、処理の流れ、エラー、結合テスト、MRの分け方は、承認なしに変えない。変えると、G2以降が不合格になる。
 - `.work/<task-id>/state.json` と `gates/` は、ゲートコマンドだけが書き込む。
