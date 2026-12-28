@@ -81,3 +81,33 @@ func TestNoBehaviorChange(t *testing.T) {
 		t.Fatalf("失敗するテストがあれば不合格になるはず: %d\n%s", code, out)
 	}
 }
+
+// 実装前から成功する新しいテストは、不合格にはせず、一覧で知らせる。
+func TestAlreadyPassingTestsAreListed(t *testing.T) {
+	root := newProject(t)
+	write(t, root, "src/test/java/EditedTest.java", "void 前からある() {}")
+	commit(t, root)
+	expect(t, root, "g0", exitPass, "")
+	addFailingTest(t, root)
+	setResult(t, root, "NewTest$Validation", "")
+	write(t, root, "src/test/java/EditedTest.java", "void 前からある() {}\nvoid 足した() {}")
+	write(t, root, "results-fixture/EditedTest.xml", `<testsuite><testcase name="前からある()" classname="EditedTest"/>`+
+		`<testcase name="足した()" classname="EditedTest"/><testcase name="[1] 値" classname="EditedTest"/></testsuite>`)
+
+	expect(t, root, "g2", exitPass, "実装前から成功している新しいテスト 2件\n- EditedTest > 足した()\n- NewTest$Validation > 動く\n[OK]")
+}
+
+// コミットする前の変更も、ドキュメントと自動生成コードを除いて数える。
+func TestSizeIsShownBeforeImplementation(t *testing.T) {
+	root := newProject(t)
+	write(t, root, "src/main/java/A.java", lines(3))
+	commit(t, root)
+	expect(t, root, "g0", exitPass, "")
+	addFailingTest(t, root) // テスト1行と、テストの結果の用意1行
+	write(t, root, "src/main/java/A.java", lines(5))
+	write(t, root, "src/main/java/B.java", lines(10))
+	write(t, root, "src/test/java/BTest.java", lines(700))
+	write(t, root, "gen/G.java", lines(50))
+	write(t, root, "docs/x.txt", lines(50))
+	expect(t, root, "g2", exitPass, "714行（テスト以外 13行、テスト 701行）、上限 700行")
+}
