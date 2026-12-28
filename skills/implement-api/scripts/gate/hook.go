@@ -13,10 +13,12 @@ import (
 
 // hookInput は、Claude Codeがhookに渡す情報のうち、判定に使うもの。
 type hookInput struct {
-	Event     string `json:"hook_event_name"`
-	Cwd       string `json:"cwd"`
-	AgentType string `json:"agent_type"`
-	ToolInput struct {
+	Event          string `json:"hook_event_name"`
+	SessionID      string `json:"session_id"`
+	TranscriptPath string `json:"transcript_path"`
+	Cwd            string `json:"cwd"`
+	AgentType      string `json:"agent_type"`
+	ToolInput      struct {
 		Command      string `json:"command"`
 		FilePath     string `json:"file_path"`
 		NotebookPath string `json:"notebook_path"`
@@ -39,8 +41,8 @@ const (
 var (
 	commandSeparator = regexp.MustCompile(`&&|\|\||[;|&\n()]`)
 	assignment       = regexp.MustCompile(`^[A-Za-z_]\w*=`)
-	recordPath       = regexp.MustCompile(`\.work/[^\s"']*(state\.json|gates\b)`)
-	redirectToRecord = regexp.MustCompile(`>\s*["']?[^\s"'>]*\.work/[^\s"']*(state\.json|gates/)`)
+	recordPath       = regexp.MustCompile(`\.work/[^\s"']*(state\.json|history\.jsonl|usage\.json|gates\b)`)
+	redirectToRecord = regexp.MustCompile(`>\s*["']?[^\s"'>]*\.work/[^\s"']*(state\.json|history\.jsonl|usage\.json|gates/)`)
 )
 
 // runHook は、道具の実行前と、応答を終える前に呼ばれる。
@@ -52,6 +54,10 @@ func runHook(in io.Reader, out io.Writer, projectDir string) error {
 	}
 	tasks := findTasks(projectDir)
 	if input.Event == "Stop" {
+		// 会話の記録の形式は公開された仕様ではない。読めなくても、作業は止めない。
+		if err := recordUsage(input, tasks); err != nil {
+			fmt.Fprintln(os.Stderr, "費用を記録できません:", err)
+		}
 		reason, err := stopReason(input, tasks)
 		if err != nil || reason == "" {
 			return err
