@@ -6,7 +6,7 @@
 
 | 文書 | 読む条件 |
 |---|---|
-| [validation.md](validation.md) | リクエストの項目（パス、クエリ、本文）を受け取る |
+| [validation.md](validation.md) | リクエストの項目（パス、クエリ、ヘッダー、本文）を受け取る |
 | [files.md](files.md) | ファイルを受け取る、読み込む、出力する、返す |
 | [external-calls.md](external-calls.md) | 外部サービスを呼び出す。既存の経路を使い、送る種類や条件を増やす場合も含む |
 | [events.md](events.md) | Springのイベントを発行する、または受け取る |

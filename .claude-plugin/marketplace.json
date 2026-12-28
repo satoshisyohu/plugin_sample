@@ -6,7 +6,7 @@
     {
       "name": "springboot-dev",
       "source": "./",
-      "description": "Spring BootのREST APIを、設計から単体テストまで規約に沿って進める"
+      "description": "Spring BootのREST APIを、規約に沿って、設計、テスト（単体と結合）、実装の順に進める"
     }
   ]
 }
