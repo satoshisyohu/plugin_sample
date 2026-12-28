@@ -19,7 +19,9 @@ var taskIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // State はタスクの進行状況。更新するのはこのコマンドだけとする。
 type State struct {
 	TaskID     string `json:"taskId"`
-	BaseCommit string `json:"baseCommit"` // 作業開始時のコミット
+	BaseCommit string `json:"baseCommit"`         // 作業開始時のコミット
+	Branch     string `json:"branch,omitempty"`   // 最後にゲートを実行したブランチ
+	Reminded   bool   `json:"reminded,omitempty"` // 途中で終わらないよう、hookが求めたかどうか
 	StoppedAt  string `json:"stoppedAt,omitempty"`
 	// RedConfirmed は、新しいテストが未実装のために失敗することを確認済みかどうか。
 	// 実装後に足したテストは最初から成功するため、確認は1タスクにつき1回だけとする。
@@ -71,6 +73,7 @@ func (s *State) save(workDir string) error { return writeJSON(statePath(workDir)
 
 // begin は実行するゲートと、それ以降のゲートの合格を取り消す。不合格の回数は残す。
 func (s *State) begin(index int) {
+	s.Reminded = false
 	for i, name := range gateOrder[index:] {
 		g := s.Gates[name]
 		g.Status = ""

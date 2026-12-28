@@ -42,6 +42,12 @@ func preflight(root, taskID string, config *Config, configErr error, state *Stat
 			targetErr = fmt.Errorf("mergeRequest.target が見つかりません: %s", config.MergeRequest.Target)
 		}
 		checks = append(checks, newCheck("MRのマージ先", targetErr))
+
+		branch, branchErr := currentBranch(root)
+		if branchErr != nil || strings.HasSuffix("/"+config.MergeRequest.Target, "/"+branch) {
+			branchErr = errors.New("マージ先とは別の、作業用のブランチに切り替えてください")
+		}
+		checks = append(checks, newCheck("作業用のブランチ", branchErr))
 	}
 
 	archTests, archErr := archUnitTests(root, config)
