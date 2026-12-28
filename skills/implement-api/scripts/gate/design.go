@@ -18,6 +18,7 @@ const referencesDir = "../../references"
 const (
 	apiSection           = "API"
 	authorizationSection = "認可"
+	flowSection          = "処理の流れ"
 	rulesSection         = "適用するルール"
 	integrationSection   = "結合テスト"
 	splitSection         = "MRの分け方"
@@ -25,16 +26,17 @@ const (
 )
 
 // requiredSections は、承認を得る前に埋まっている必要がある節。決定事項は、承認の後に書く。
-var requiredSections = []string{"目的", apiSection, authorizationSection, "処理の流れ", "エラー", "変更するクラス",
+var requiredSections = []string{"目的", apiSection, authorizationSection, flowSection, "エラー", "変更するクラス",
 	rulesSection, "テスト観点", integrationSection, splitSection}
 
 // approvedSections は、承認の後に変えるなら、もう一度承認が必要な節。
-var approvedSections = []string{apiSection, authorizationSection, "処理の流れ", "エラー", integrationSection, splitSection}
+var approvedSections = []string{apiSection, authorizationSection, flowSection, "エラー", integrationSection, splitSection}
 
 // requiredRows は、表の1列目に必要な項目。
 var requiredRows = map[string][]string{
 	apiSection:           {"メソッドとパス", "リクエスト", "正常時のレスポンス", "既存の呼び出し元への影響"},
 	authorizationSection: {"呼び出せる人", "操作できるデータの範囲", "確かめる場所と方法", "範囲の外を指定した場合"},
+	flowSection:          {"トランザクションの範囲", "外部サービスの呼び出しに失敗した場合", "イベントが失われた場合", "ファイルの扱い"},
 }
 
 var (

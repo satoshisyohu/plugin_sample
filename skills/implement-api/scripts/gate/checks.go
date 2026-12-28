@@ -22,7 +22,7 @@ func preflight(root, taskID string, config *Config, configErr error, state *Stat
 
 	// 除外されていると、手元では動いても他の人の環境に設定が届かない。
 	if _, err := git(root, "check-ignore", "-q", configPath); err == nil {
-		checks = append(checks, newCheck("設定ファイルの共有", fmt.Errorf("%s がgitの除外対象です。.gitignore に !%s を追加してください", configPath, configPath)))
+		checks = append(checks, newCheck("設定ファイルの共有", fmt.Errorf("%s がgitの除外対象です。.gitignore に !%s を追加してください。フォルダを .claude/ の形で除外している場合は、.claude/* に変えないと効きません", configPath, configPath)))
 	}
 
 	if config != nil {

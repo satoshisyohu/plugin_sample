@@ -1,6 +1,5 @@
 {
   "name": "springboot-dev",
-  "version": "0.1.0",
-  "description": "Spring BootのREST APIを、リポジトリの規約に沿って設計から単体テストまで進める。各段階の合否はGoのゲートコマンドで判定する",
+  "description": "Spring BootのREST APIを、リポジトリの規約に沿って、設計、テスト（単体と結合）、実装の順に進める。各段階の合否はGoのゲートコマンドで判定する",
   "author": { "name": "satoshisyohu" }
 }
