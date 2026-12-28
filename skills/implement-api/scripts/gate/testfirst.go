@@ -114,7 +114,7 @@ func checkSnapshot(root string, config *Config, before map[string]string) error 
 	if err != nil {
 		return err
 	}
-	return listError("G2の後にテストが変更されています。テストを直す場合は、UT担当に戻してG2からやり直してください", diffSnapshot(before, now))
+	return listError("G2の後にテストが変更されています。テストを直す場合は、テストの担当に戻してG2からやり直してください", diffSnapshot(before, now))
 }
 
 // snapshotTests は、テストの置き場所にあるすべてのファイルのハッシュを返す。設定や期待値のファイルも含める。

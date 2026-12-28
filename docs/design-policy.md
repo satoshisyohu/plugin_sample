@@ -61,7 +61,8 @@ plugin_sample/
 │   ├── code-scout.md              # 既存コードの調査（Haiku）
 │   ├── api-designer.md
 │   ├── api-implementer.md
-│   ├── unit-tester.md
+│   ├── unit-tester.md             # 骨組みとUT
+│   ├── integration-tester.md      # IT
 │   └── code-reviewer.md           # 編集権限なし
 ├── hooks/hooks.json               # ゲート未通過のまま終了するのを防ぐ
 └── docs/design-policy.md          # この文書
@@ -124,6 +125,10 @@ UTとITで置き場所や実行コマンドが分かれているリポジトリ�
 
 ```json
 {
+  "rules": {
+    "unitTest": ["docs/unit-test-rules.md"],
+    "integrationTest": ["docs/integration-test-rules.md"]
+  },
   "commands": {
     "compile": "./gradlew compileJava compileTestGroovy compileIntegrationTestJava",
     "unitTest": "./gradlew test",
@@ -135,6 +140,7 @@ UTとITで置き場所や実行コマンドが分かれているリポジトリ�
 }
 ```
 
+- `rules.integrationTest`は、ITの規約がUTと分かれている場合に書く。省略すると、ITの担当も`rules.unitTest`の文書を読む。
 - `testSources`は、テストの置き場所である。省略すると`src/test`になる。テストの固定、新しいテストの判別、MRのテスト行数の集計に使うため、書き漏らすと、そこにあるテストの書き換えを検出できない。
 - `commands.integrationTest`と`integrationTestResults`は、両方を書くか、両方を省略する。省略した場合は、`commands.unitTest`でITも実行する。
 - `commands.integrationTest`には`-x test`を付け、UTのタスクを実行しない。G2ではUTが未実装のために失敗する。`integrationTest`や`jacocoTestReport`が`test`に依存していると、先に`test`が失敗し、ITが実行されないことがある。UTは直前に`commands.unitTest`で実行しているため、省いても確認は漏れない。
@@ -146,7 +152,7 @@ UTとITで置き場所や実行コマンドが分かれているリポジトリ�
 |---|---|---|---|
 | G0 事前チェック | ゲートコマンド | 設定ファイル、参照先のルール、ArchUnitテストがある。`.work/`がgitの除外対象になっている | 停止し、不足を人に伝える |
 | G1 設計 | `api-designer` | 設計書の必須項目が埋まっている、記載したルールIDが実在する、人が承認した | 設計に戻す |
-| G2 テスト（Red） | `unit-tester` | コンパイルが成功する、変更していないテストが成功する、新しいテストが未実装のために失敗する、設計書のITがすべて実行されている | テストに戻す |
+| G2 テスト（Red） | `unit-tester`、`integration-tester` | コンパイルが成功する、変更していないテストが成功する、新しいテストが未実装のために失敗する、設計書のITがすべて実行されている | テストに戻す |
 | G3 実装（Green） | `api-implementer` | 静的解析、ArchUnit、全テストが成功する、カバレッジが閾値以上、`@Disabled`の追加がない、G2の後にテストが変更されていない、設計書のITがすべて実行されている | 実装またはテストに戻す |
 | G4 レビュー | `code-reviewer` | `review.json`が形式どおりで、重大な指摘が0件 | 指摘の対象フェーズに戻す |
 | G5 MR作成前 | ゲートコマンド | コミット済みの変更行数が上限以内である（5.2を参照） | MRを分割する |
@@ -197,7 +203,7 @@ MR（GitHubではPR）の変更行数は、原則として次の上限以内に�
 
 テスト駆動開発（TDD）の考え方をもとに、テストをまとめて先に書く方式です。1件ずつ書いて通すことを繰り返す、一般的なTDDとは異なります。
 
-実装より先に、UT担当が本体の骨組みと全テストを書きます。期待する動作を、実装から独立して決めるためです。
+実装より先に、`unit-tester`が本体の骨組みとUTを書き、続けて`integration-tester`がITを書きます。両方がそろってから、G2で1回だけ判定します。期待する動作を、実装から独立して決めるためです。
 
 - 1件ずつRedとGreenを繰り返さず、テストをまとめて書く。エージェントは往復のたびに文脈を読み直すため、繰り返すとトークンの消費が増える。
 - 設計の時点で、メソッドのシグネチャまで決める。
@@ -208,8 +214,9 @@ MR（GitHubではPR）の変更行数は、原則として次の上限以内に�
 
 ### 5.4 結合テスト
 
-APIの入口からDBや外部サービスの代役までを通すITも、UTと同時に、実装より先に書きます。
+APIの入口からDBや外部サービスの代役までを通すITも、実装より先に書きます。
 
+- UTとは担当を分ける。UTがGroovy、ITがJUnitのように、言語や規約が異なるリポジトリがあり、1つの担当に両方を持たせると、指示と読む規約が膨らむためである。担当が増えると設計書などを読む量も増えるため、ITが「対象外」のMRでは`integration-tester`を呼ばない。
 - 分岐は網羅せず、同値分割で選ぶ。1つの同値クラスにつき代表を1件とし、境界値と分岐はUTで確かめる。
 - 設計書の表に`IT-01`のようなIDで書き、テスト名に`<task-id>_IT01`を含める。G2とG3は、表のIDと実行されたテストを照合する。書き忘れ、スキップ、設計書にないITは不合格にする。
 - ITが不要なMRでは、設計書に`対象外: 理由`と書く。理由の妥当性は機械では判定できないため、設計の承認で人が確かめる。

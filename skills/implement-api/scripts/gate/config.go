@@ -17,6 +17,8 @@ type Config struct {
 		Design    []string `json:"design"`
 		Implement []string `json:"implement"`
 		UnitTest  []string `json:"unitTest"`
+		// IntegrationTest は、結合テストの規約がUTと分かれているリポジトリだけが指定する。
+		IntegrationTest []string `json:"integrationTest"`
 	} `json:"rules"`
 	Commands struct {
 		Compile      string `json:"compile"`
@@ -61,14 +63,16 @@ func loadConfig(root string) (*Config, error) {
 func (c *Config) validate() error {
 	var errs []error
 	for _, r := range []struct {
-		name  string
-		paths []string
+		name     string
+		paths    []string
+		optional bool
 	}{
-		{"rules.design", c.Rules.Design},
-		{"rules.implement", c.Rules.Implement},
-		{"rules.unitTest", c.Rules.UnitTest},
+		{"rules.design", c.Rules.Design, false},
+		{"rules.implement", c.Rules.Implement, false},
+		{"rules.unitTest", c.Rules.UnitTest, false},
+		{"rules.integrationTest", c.Rules.IntegrationTest, true},
 	} {
-		if len(r.paths) == 0 {
+		if len(r.paths) == 0 && !r.optional {
 			errs = append(errs, fmt.Errorf("%s が空です", r.name))
 		}
 		for _, p := range r.paths {
@@ -141,7 +145,7 @@ func (c *Config) isTestFile(path string) bool {
 func (c *Config) rulePaths() []string {
 	seen := map[string]bool{}
 	var paths []string
-	for _, list := range [][]string{c.Rules.Design, c.Rules.Implement, c.Rules.UnitTest} {
+	for _, list := range [][]string{c.Rules.Design, c.Rules.Implement, c.Rules.UnitTest, c.Rules.IntegrationTest} {
 		for _, p := range list {
 			if !seen[p] {
 				seen[p] = true
