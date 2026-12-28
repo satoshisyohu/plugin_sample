@@ -64,7 +64,7 @@ EV-02を守ると、受け取る処理を増やしても、発行する側を変
 | 受け取る処理の失敗 | 本来の処理は成功し、更新も残る |
 
 - 表の3つはITで確かめる。コミットには、DBが必要なため。受け取る処理の中の判断は、Springを起動せずにUTで確かめる。
-- コミットの失敗は、発行の後で、コミットの直前に例外を起こして確かめる。`setRollbackOnly()` でロールバックするだけでは、`BEFORE_COMMIT` で受け取る処理も動かないため、`AFTER_COMMIT` を書き間違えても気づけない。
+- コミットの失敗は、発行の後で、コミットの直前に例外を起こして確かめる。`setRollbackOnly()` でロールバックするだけでは、`BEFORE_COMMIT` で受け取る処理も動かないため、`AFTER_COMMIT` を書き間違えても気づけない。同じ理由で、`setRollbackOnly()` を使う既存のテストは、このITを省く根拠にならない。
 
   ```java
   assertThrows(IllegalStateException.class, () -> transactionTemplate.executeWithoutResult(tx -> {
