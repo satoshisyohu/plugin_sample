@@ -54,10 +54,8 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 		c.Log = log
 		checks = append(checks, c)
 	}
-	for _, c := range checks {
-		if !c.Passed {
-			return checks
-		}
+	if !allPassed(checks) {
+		return checks
 	}
 
 	size, err := measureWorkingTree(root, state.BaseCommit, config)
@@ -166,11 +164,18 @@ func snapshotTests(root string, config *Config) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	var tests []string
+	for _, f := range files {
+		if config.isTestFile(f) {
+			tests = append(tests, f)
+		}
+	}
+	return hashFiles(root, tests)
+}
+
+func hashFiles(root string, files []string) (map[string]string, error) {
 	snapshot := map[string]string{}
 	for _, f := range files {
-		if !config.isTestFile(f) {
-			continue
-		}
 		data, err := os.ReadFile(filepath.Join(root, f))
 		if err != nil {
 			return nil, err

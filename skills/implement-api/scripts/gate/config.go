@@ -28,7 +28,9 @@ type Config struct {
 		// IntegrationTest は、結合テストをUTと別のコマンドで実行するリポジトリだけが指定する。
 		IntegrationTest string `json:"integrationTest"`
 	} `json:"commands"`
-	TestSources            []string `json:"testSources"`            // テストの置き場所。省略すると src/test
+	TestSources []string `json:"testSources"` // テストの置き場所。省略すると src/test
+	// ProtectedFiles は、静的解析の設定など、作業中に変わると判定が緩むファイル（glob）。
+	ProtectedFiles         []string `json:"protectedFiles"`
 	TestResults            string   `json:"testResults"`            // JUnit形式のXMLが出力されるフォルダ
 	IntegrationTestResults string   `json:"integrationTestResults"` // commands.integrationTest の結果のフォルダ
 	Coverage               struct {
@@ -109,6 +111,11 @@ func (c *Config) validate() error {
 		// 本体のコードまでテストとして扱うと、G3で実装の変更をすべて不合格にしてしまう。
 		if !filepath.IsLocal(dir) || filepath.Clean(dir) == "." || strings.HasPrefix("src/main/", filepath.ToSlash(filepath.Clean(dir))+"/") {
 			errs = append(errs, fmt.Errorf("testSources には、テストだけが入るフォルダを相対パスで指定してください: %q", dir))
+		}
+	}
+	for _, p := range c.ProtectedFiles {
+		if !filepath.IsLocal(p) {
+			errs = append(errs, fmt.Errorf("protectedFiles はプロジェクト内の相対パスで指定してください: %q", p))
 		}
 	}
 	if !filepath.IsLocal(c.Coverage.Report) {

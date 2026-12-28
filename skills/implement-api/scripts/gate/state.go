@@ -25,6 +25,8 @@ type State struct {
 	// 実装後に足したテストは最初から成功するため、確認は1タスクにつき1回だけとする。
 	RedConfirmed bool                 `json:"redConfirmed"`
 	TestSnapshot map[string]string    `json:"testSnapshot,omitempty"` // G2に合格したときのテストのハッシュ
+	Criteria     map[string]string    `json:"criteria,omitempty"`     // G0に初めて合格したときの、判定の基準のハッシュ
+	VerifiedTree string               `json:"verifiedTree,omitempty"` // G3に合格したときの内容（gitのツリー）
 	Gates        map[string]GateState `json:"gates"`
 }
 

@@ -44,7 +44,11 @@ func preflight(root, taskID string, config *Config, configErr error, state *Stat
 		checks = append(checks, newCheck("MRのマージ先", targetErr))
 	}
 
-	checks = append(checks, newCheck("ArchUnitテスト", findArchUnitTest(root, config)))
+	archTests, archErr := archUnitTests(root, config)
+	if archErr == nil && len(archTests) == 0 {
+		archErr = errors.New("ArchUnitを使ったテストがありません")
+	}
+	checks = append(checks, newCheck("ArchUnitテスト", archErr))
 
 	// 再実行で起点がずれると @Disabled の追加を見逃すため、最初の値を使い続ける。
 	var baseErr error
@@ -60,24 +64,42 @@ func preflight(root, taskID string, config *Config, configErr error, state *Stat
 	if ignoreErr != nil {
 		ignoreErr = errors.New(".gitignore に .work/ を追加してください")
 	}
-	return append(checks, newCheck(".work の除外設定", ignoreErr))
+	checks = append(checks, newCheck(".work の除外設定", ignoreErr))
+
+	if state.Criteria != nil {
+		if config != nil {
+			checks = append(checks, checkCriteria(root, config, state.Criteria))
+		}
+		return checks
+	}
+	// 不足を補っている間の変更は妨げず、初めて合格したときの内容を基準にする。
+	if !allPassed(checks) {
+		return checks
+	}
+	files, err := criteriaFiles(root, config)
+	if err == nil {
+		state.Criteria, err = hashFiles(root, files)
+	}
+	return append(checks, newCheck("判定の基準の記録", err))
 }
 
-func findArchUnitTest(root string, config *Config) error {
+// archUnitTests は、ArchUnitを使ったテストのファイルを返す。
+func archUnitTests(root string, config *Config) ([]string, error) {
 	files, err := sourceFiles(root)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var tests []string
 	for _, f := range files {
 		if !config.isTestFile(f) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, f))
 		if err == nil && bytes.Contains(data, []byte("com.tngtech.archunit")) {
-			return nil
+			tests = append(tests, f)
 		}
 	}
-	return errors.New("ArchUnitを使ったテストがありません")
+	return tests, nil
 }
 
 // greenChecks（G3）は、G2で固定したテストに、規約を守った実装で合格することを検証する。
@@ -243,6 +265,15 @@ func runCommand(root, logDir, name, command string) Check {
 	return check
 }
 
+func allPassed(checks []Check) bool {
+	for _, c := range checks {
+		if !c.Passed {
+			return false
+		}
+	}
+	return true
+}
+
 func newCheck(name string, err error) Check {
 	if err != nil {
 		return Check{Name: name, Detail: err.Error()}
@@ -291,9 +322,13 @@ func splitNUL(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == 0 })
 }
 
-func git(root string, args ...string) (string, error) {
+func git(root string, args ...string) (string, error) { return gitWith(nil, root, args...) }
+
+// gitWith は、環境変数を加えてgitを実行する。
+func gitWith(env []string, root string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = root
+	cmd.Env = append(os.Environ(), env...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
