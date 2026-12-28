@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const (
@@ -60,9 +61,10 @@ func run(args []string, out io.Writer) int {
 	return finish(out, code)
 }
 
+var resultNames = map[int]string{exitPass: "PASS", exitFail: "FAIL", exitError: "ERROR", exitStop: "STOP"}
+
 func finish(out io.Writer, code int) int {
-	names := map[int]string{exitPass: "PASS", exitFail: "FAIL", exitError: "ERROR", exitStop: "STOP"}
-	fmt.Fprintln(out, "RESULT:", names[code])
+	fmt.Fprintln(out, "RESULT:", resultNames[code])
 	return code
 }
 
@@ -72,6 +74,7 @@ type options struct {
 }
 
 func execute(project, command, taskID string, opts options, out io.Writer) (int, error) {
+	started := time.Now()
 	root, err := filepath.Abs(project)
 	if err != nil {
 		return exitError, err
@@ -104,7 +107,10 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 			return exitError, err
 		}
 		state.reset()
-		return exitPass, state.save(workDir)
+		if err := state.save(workDir); err != nil {
+			return exitError, err
+		}
+		return exitPass, appendHistory(workDir, newHistoryEntry(command, started, exitPass, nil))
 	}
 	if state.StoppedAt != "" {
 		return exitStop, fmt.Errorf("%s が%d回続けて不合格になり、停止しています。人が原因を確認してから reset してください", state.StoppedAt, maxFailures)
@@ -131,10 +137,13 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 		if err != nil {
 			return exitError, err
 		}
+		code := exitPass
 		if !report(out, command, checks) {
-			return exitFail, nil
+			code = exitFail
+		} else if err := state.save(workDir); err != nil {
+			return exitError, err
 		}
-		return exitPass, state.save(workDir)
+		return code, appendHistory(workDir, newHistoryEntry(command, started, code, checks))
 	}
 
 	// 途中で中断されても以前の合格が残らないよう、実行前に取り消しておく。
@@ -168,14 +177,20 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 		return exitError, err
 	}
 
+	code := exitFail
 	switch {
 	case passed:
-		return exitPass, nil
+		code = exitPass
 	case state.StoppedAt != "":
-		return exitStop, fmt.Errorf("%s が%d回続けて不合格になりました。人の判断が必要です", command, maxFailures)
-	default:
-		return exitFail, nil
+		code = exitStop
 	}
+	if err := appendHistory(workDir, newHistoryEntry(command, started, code, checks)); err != nil {
+		return exitError, err
+	}
+	if code == exitStop {
+		return code, fmt.Errorf("%s が%d回続けて不合格になりました。人の判断が必要です", command, maxFailures)
+	}
+	return code, nil
 }
 
 func runGate(command, root, workDir string, config *Config, state *State, opts options) []Check {

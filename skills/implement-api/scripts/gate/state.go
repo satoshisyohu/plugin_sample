@@ -44,6 +44,8 @@ type Check struct {
 	Passed bool   `json:"passed"`
 	Detail string `json:"detail,omitempty"`
 	Log    string `json:"log,omitempty"`
+	// Lines は、変更行数を調べる検査だけが持つ。
+	Lines *changedLines `json:"lines,omitempty"`
 }
 
 type Result struct {

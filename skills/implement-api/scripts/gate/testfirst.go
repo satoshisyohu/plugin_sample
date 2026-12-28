@@ -62,7 +62,7 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 	if err != nil {
 		return append(checks, newCheck("ここまでの行数", err))
 	}
-	checks = append(checks, Check{Name: "ここまでの行数", Passed: true, Detail: size.String()})
+	checks = append(checks, Check{Name: "ここまでの行数", Passed: true, Detail: size.String(), Lines: size.record()})
 
 	snapshot, err := snapshotTests(root, config)
 	if err != nil {

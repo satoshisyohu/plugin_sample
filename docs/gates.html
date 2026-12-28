@@ -130,7 +130,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <section class="band"><h2>ゲートの中で見ていること</h2>
 <p><span>矢印の順に実行します。<code class="src">緑の札</code>は、その処理を書いたGoのファイルです。どれも<code>scripts/gate/</code>にあります。</span></p>
 <div class="g"><div><span class="no">共通</span><h3>全ゲートで行う</h3></div>
-<ol class="seq"><li><b>受け付け</b>ゲートの名前とtask-idを受け取る<code class="src">main.go</code></li><li><b>順番の確認</b>停止中でなく、前のゲートに合格している。G2からは設計の承認も必要<code class="src">main.go</code></li><li><b>設定の読み込み</b>項目の書き間違いや不足も調べる<code class="src">config.go</code></li><li class="wide"><b>変更の照合</b><ul><li>G1以降：G0の後に、設定や検査が変わっていない <code class="src">integrity.go</code></li><li>G2以降：承認された設計書から変わっていない <code class="src">design.go</code></li></ul></li><li><b>検査</b>下のG0からG5</li><li><b>結果の保存</b>合否と、続けて失敗した回数を<code>state.json</code>に書く<code class="src">state.go</code></li></ol>
+<ol class="seq"><li><b>受け付け</b>ゲートの名前とtask-idを受け取る<code class="src">main.go</code></li><li><b>順番の確認</b>停止中でなく、前のゲートに合格している。G2からは設計の承認も必要<code class="src">main.go</code></li><li><b>設定の読み込み</b>項目の書き間違いや不足も調べる<code class="src">config.go</code></li><li class="wide"><b>変更の照合</b><ul><li>G1以降：G0の後に、設定や検査が変わっていない <code class="src">integrity.go</code></li><li>G2以降：承認された設計書から変わっていない <code class="src">design.go</code></li></ul></li><li><b>検査</b>下のG0からG5</li><li><b>結果の保存</b>合否と、続けて失敗した回数を<code>state.json</code>に書く<code class="src">state.go</code>実行の経過を<code>history.jsonl</code>に追記する<code class="src">history.go</code></li></ol>
 <p class="back">最後の行に<code>RESULT: PASS</code>などを出す。進行役はこの行で判断する</p></div>
 <div class="g" id="g0"><div><span class="no">G0</span><h3>事前チェック</h3></div>
 <ol class="seq"><li><b>設定と規約</b>設定ファイルが正しく、共有できる。規約の文書が空でない<code class="src">checks.go</code></li><li><b>検証の手段</b>ArchUnitのテストがある<code class="src">checks.go</code></li><li><b>作業の土台</b>マージ先と起点のコミットがある。<code>.work/</code>がgitの対象外<code class="src">checks.go</code></li><li><b>基準の記録</b>設定ファイル、ArchUnitのテスト、静的解析の設定などのハッシュを記録する<code class="src">integrity.go</code></li></ol>
@@ -164,9 +164,10 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <tr><td><b>利用者に確認</b></td><td><code>approve</code>、<code>reset</code></td><td>承認と再開は、人が決めることのため</td></tr>
 <tr><td><b>利用者に確認</b></td><td>G5に合格していない、または確かめた後に内容が変わった状態での、pushとPRの作成</td><td>確かめていない内容を、気づかずに公開しないため</td></tr>
 <tr><td><b>利用者に確認</b></td><td><code>.work/</code>の削除と移動</td><td>失敗の回数や承認の記録も失われるため</td></tr>
-<tr><td><b>止める</b></td><td><code>state.json</code>と<code>gates/</code>への書き込み</td><td>結果を書き込めるのは、ゲートコマンドだけのため</td></tr>
+<tr><td><b>止める</b></td><td><code>state.json</code>や<code>gates/</code>など、ゲートの記録への書き込み</td><td>結果を書き込めるのは、ゲートコマンドだけのため</td></tr>
 <tr><td><b>止める</b></td><td>api-implementerによる、テストと判定の基準の変更</td><td>テストを変えて合格させないため</td></tr>
 <tr><td><b>続けるよう求める</b></td><td>設計の承認の後、G3に合格する前に応答を終えること。ゲートの実行ごとに1回だけ</td><td>途中のまま「完了」と報告しないため</td></tr>
+<tr><td><b>記録する</b></td><td>応答を終えるとき、担当ごとのトークン数を<code>usage.json</code>に書く <code class="src">usage.go</code></td><td>費用のかかる段階を調べ、改善に使うため</td></tr>
 </tbody></table>
 <p style="margin:22px auto 0"><span>hookは、うっかりを防ぐためのものです。別の書き方のコマンドなど、すり抜ける方法は残るため、合否はゲートが決めます。</span></p>
 </section>
@@ -197,7 +198,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <tr><td><b>unit-tester</b></td><td>design.md、context.md、共通ルール、UTと実装の規約</td><td>骨組み、UT</td><td>本体の処理を書かない。DBに接続しない。設計書にないテストを足さない</td></tr>
 <tr><td><b>integration-tester</b></td><td>design.md、context.md、ITの選び方、ITの規約、骨組み</td><td>IT</td><td>本体、骨組み、UTを変えない。設計書の表にないITを足さない</td></tr>
 <tr><td><b>api-implementer</b></td><td>design.md、context.md、共通ルール、実装の規約、骨組み、テスト</td><td>本体のコード</td><td>テストを変えない。設計書にない機能を足さない</td></tr>
-<tr><td><b>ゲートコマンド</b></td><td>設定ファイル、テスト結果、design.md</td><td>state.json、gates/</td><td>state.jsonとgates/には、ほかの担当は書き込まない</td></tr>
+<tr><td><b>ゲートコマンド</b></td><td>設定ファイル、テスト結果、design.md</td><td>state.json、gates/、history.jsonl</td><td>これらの記録には、ほかの担当は書き込まない</td></tr>
 </tbody></table>
 <h2 class="sub">当てはまる場合だけ読む文書</h2>
 <p><span>共通ルール（<code>common-rules.md</code>）の冒頭の表で決まります。設計のときに進行役が読み、unit-testerとapi-implementerにもパスを渡します。integration-testerに渡すのは、ファイルとイベントの文書だけです。</span></p>

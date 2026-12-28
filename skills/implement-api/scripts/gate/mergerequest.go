@@ -29,6 +29,8 @@ func (s changeSize) String() string {
 	return fmt.Sprintf("%d行（テスト以外 %d行、テスト %d行）、上限 %d行", s.total(), s.others, s.tests, s.limit())
 }
 
+func (s changeSize) record() *changedLines { return &changedLines{Main: s.others, Tests: s.tests} }
+
 func (s changeSize) add(file string, lines int, config *Config) changeSize {
 	if config.isTestFile(file) || strings.HasSuffix(file, "_test.go") {
 		s.tests += lines
@@ -63,6 +65,7 @@ func mergeRequestChecks(root string, config *Config, state *State, stackedOn str
 		Name:   "変更行数",
 		Passed: size.total() <= size.limit(),
 		Detail: fmt.Sprintf("%s、比較先 %s", size, target),
+		Lines:  size.record(),
 	}
 	if !check.Passed {
 		check.Detail += "\nMRを分割してください。分割できない場合は、人に判断を求めてください"
