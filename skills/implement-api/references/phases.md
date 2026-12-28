@@ -24,18 +24,32 @@
 
 依頼文だけでは決められない仕様（エラー時の動作、既存データへの影響など）は、設計の段階で利用者に確認します。変更がMRの上限（テストなしで400行、テストを含めて700行）を超えそうな場合は、積み重ねたPRへの分け方と、それぞれに入れるITも設計で決め、承認を得るときに示します。
 
-## テスト（`springboot-dev:unit-tester`）
+## テスト（`springboot-dev:unit-tester`、`springboot-dev:integration-tester`）
+
+実装より先に、テストを書きます。`unit-tester` が骨組みとUTを書き終えてから、`integration-tester` がITを書きます。
+
+### `unit-tester`
 
 依頼文に次の内容を含めます。
 
 - プロジェクトのルートの絶対パス
 - `design.md` と `context.md` の絶対パス
 - 共通ルール `common-rules.md`（この文書と同じフォルダ）の絶対パス。外部サービスを呼び出す場合は `external-calls.md` も
-- `integration-tests.md`（この文書と同じフォルダ）の絶対パス。設計書でITが「対象外」の場合は渡さない
 - `rules.unitTest` と `rules.implement` にある文書の絶対パス（骨組みの配置にも規約が必要なため）
 - 差し戻しの場合は、失敗したチェック名とログの絶対パス、本体の実装が済んでいるかどうか
 
-**ゲート**：G2（コンパイル、設計書のITとテストの対応、既存のテストの成功、新しいテストの失敗、テストの固定）
+### `integration-tester`
+
+設計書でITが「対象外」の場合は呼びません。依頼文に次の内容を含めます。
+
+- プロジェクトのルートの絶対パス
+- `design.md` と `context.md` の絶対パス
+- `integration-tests.md`（この文書と同じフォルダ）の絶対パス
+- `rules.integrationTest` にある文書の絶対パス。設定がなければ `rules.unitTest` の文書
+- `task-id` と、`unit-tester` が作った骨組みのファイルの一覧
+- 差し戻しの場合は、失敗したチェック名とログの絶対パス、本体の実装が済んでいるかどうか
+
+**ゲート**：両方が終わってからG2（コンパイル、設計書のITとテストの対応、既存のテストの成功、新しいテストの失敗、テストの固定）
 
 ## 実装（`springboot-dev:api-implementer`）
 
@@ -45,7 +59,7 @@
 - `design.md` と `context.md` の絶対パス
 - 共通ルール `common-rules.md`（この文書と同じフォルダ）の絶対パス。外部サービスを呼び出す場合は `external-calls.md` も
 - `rules.implement` にある文書の絶対パス
-- `unit-tester` が作った骨組みとテストのファイルの一覧
+- `unit-tester` が作った骨組みと、`unit-tester` と `integration-tester` が書いたテストのファイルの一覧
 - 差し戻しの場合は、失敗したチェック名とログの絶対パス
 
 **ゲート**：G3（コンパイル、テストが変更されていないこと、テストの無効化、静的解析、アーキテクチャ、全テスト、設計書のITとテストの対応、カバレッジ）

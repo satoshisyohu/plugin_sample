@@ -7,6 +7,7 @@ import (
 
 // separateConfig は、UTがGroovy、結合テストがJavaで、置き場所もコマンドも分かれているリポジトリの設定。
 var separateConfig = strings.NewReplacer(
+	`"unitTest": ["docs/t.md"]`, `"unitTest": ["docs/t.md"], "integrationTest": ["docs/it.md"]`,
 	`"unitTest": "sh fake-test.sh"`, `"unitTest": "sh fake-test.sh", "integrationTest": "sh fake-it.sh"`,
 	`"testResults": "build/results"`, `"testSources": ["src/test", "src/integrationTest"],
   "testResults": "build/results", "integrationTestResults": "build/it-results"`,
@@ -24,6 +25,7 @@ func newSeparateProject(t *testing.T) string {
 	t.Helper()
 	root := newProject(t)
 	write(t, root, configPath, separateConfig)
+	write(t, root, "docs/it.md", "rule")
 	write(t, root, "fake-it.sh", fakeIT)
 	write(t, root, "src/test/groovy/com/example/OldSpec.groovy", "class OldSpec {}")
 	commit(t, root)
@@ -115,11 +117,18 @@ func TestTestSourcesCountAsTests(t *testing.T) {
 	expect(t, root, "g5", exitPass, "上限 700行")
 }
 
+func TestIntegrationRulesAreChecked(t *testing.T) {
+	root := newSeparateProject(t)
+	remove(t, root, "docs/it.md")
+	expect(t, root, "g0", exitFail, "docs/it.md")
+}
+
 func TestSeparateConfigIsValidated(t *testing.T) {
 	for old, tc := range map[string][2]string{
 		`, "integrationTestResults": "build/it-results"`: {``, "両方を指定するか"},
 		`"build/it-results"`:                             {`"build/results/"`, "別のフォルダ"},
 		`"src/integrationTest"`:                          {`"src"`, "テストだけが入るフォルダ"},
+		`"docs/it.md"`:                                   {`"../it.md"`, "rules.integrationTest はプロジェクト内"},
 		`"src/test"`:                                     {`"src/main/java/.."`, "テストだけが入るフォルダ"},
 		`"build/it-results`:                              {`"../it-results`, "integrationTestResults はプロジェクト内"},
 	} {

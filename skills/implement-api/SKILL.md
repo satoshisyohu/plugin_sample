@@ -39,8 +39,8 @@ go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project <プロジェクトの�
 
 1. **準備**：依頼から短い `task-id` を決め（例: `cancel-application`）、G0を実行する。不足があれば、推測で補わずに利用者に伝えて止まる。規約がないまま進めると、一般的な構成を当てはめてしまうため。
 2. **調査**：`springboot-dev:code-scout` に、参考になる既存コードの場所を `.work/<task-id>/context.md` にまとめさせる。その前に、進行役がソースコードを開いたり、ファイルの一覧を取ったりしない。先に読むと、任せた分のトークンが無駄になるため。利用者が変更箇所を具体的に示した場合だけ省き、自分で `context.md` に場所を書く。
-3. **設計**：`.claude/springboot-dev.json` の `rules.design` にある文書と、`context.md` に挙がった箇所を読む。設計に必要なのは本体のコードであり、テストの書き方は `unit-tester` が読む。ITの選び方は [integration-tests.md](references/integration-tests.md) に従う。[design.template.md](assets/design.template.md) に沿って `.work/<task-id>/design.md` を書き、要点を利用者に示して承認を得る。
-4. **テスト**：`springboot-dev:unit-tester` に、本体の骨組みと、UTおよび結合テスト（IT）を書かせる。終わったらG2を実行し、新しいテストが未実装のために失敗することを確かめる。合格すると、テストの内容が固定される。
+3. **設計**：`.claude/springboot-dev.json` の `rules.design` にある文書と、`context.md` に挙がった箇所を読む。設計に必要なのは本体のコードであり、テストの書き方はテストの担当が読む。ITの選び方は [integration-tests.md](references/integration-tests.md) に従う。[design.template.md](assets/design.template.md) に沿って `.work/<task-id>/design.md` を書き、要点を利用者に示して承認を得る。
+4. **テスト**：`springboot-dev:unit-tester` に、本体の骨組みと単体テスト（UT）を書かせる。その後、`springboot-dev:integration-tester` に結合テスト（IT）を書かせる。ITは骨組みを使うことがあり、同じフォルダでビルドも実行するため、2つを同時には進めない。設計書でITが「対象外」なら、`integration-tester` は呼ばない。両方が終わったらG2を実行し、新しいテストが未実装のために失敗することを確かめる。合格すると、テストの内容が固定される。
 5. **実装**：`springboot-dev:api-implementer` に、テストを通す実装を書かせる。終わったらG3を実行する。
 6. **報告**：変更したファイル、各ゲートの結果、残っている課題を伝える。
 
@@ -52,7 +52,7 @@ go run -C "${CLAUDE_SKILL_DIR}/scripts/gate" . -project <プロジェクトの�
 
 ### 実装の後でテストを直す場合
 
-テストの誤りやカバレッジの不足が見つかったら、`unit-tester` に直させ、G2からやり直します。G2は、前回の固定から変わったテストを一覧で出します。`unit-tester` の報告と一致するか確かめてください。
+テストの誤りやカバレッジの不足が見つかったら、UTは `unit-tester`、ITは `integration-tester` に直させ、G2からやり直します。G2は、前回の固定から変わったテストを一覧で出します。担当の報告と一致するか確かめてください。
 
 ## コミットとMR
 
