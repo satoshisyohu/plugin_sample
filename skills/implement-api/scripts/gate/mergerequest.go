@@ -39,7 +39,7 @@ func mergeRequestChecks(root string, config *Config, stackedOn string) []Check {
 		}
 		target = stackedOn
 	}
-	size, err := measureChange(root, target, config.MergeRequest.Generated)
+	size, err := measureChange(root, target, config)
 	if err != nil {
 		return []Check{newCheck("変更行数", err)}
 	}
@@ -56,13 +56,13 @@ func mergeRequestChecks(root string, config *Config, stackedOn string) []Check {
 }
 
 // measureChange は、比較先から分岐した後の追加行と削除行を数える。
-func measureChange(root, target string, generated []string) (changeSize, error) {
+func measureChange(root, target string, config *Config) (changeSize, error) {
 	args := []string{"diff", "--numstat", "-z", "--no-renames", "--no-ext-diff",
 		target + "...HEAD", "--", ":(top)"}
 	for _, p := range documentPatterns {
 		args = append(args, ":(top,exclude,glob)"+p)
 	}
-	for _, p := range generated {
+	for _, p := range config.MergeRequest.Generated {
 		args = append(args, ":(exclude,glob)"+p)
 	}
 	out, err := git(root, args...)
@@ -84,7 +84,7 @@ func measureChange(root, target string, generated []string) (changeSize, error) 
 		if err := errors.Join(addErr, delErr); err != nil {
 			return changeSize{}, err
 		}
-		if isTest(fields[2]) {
+		if config.isTestFile(fields[2]) || strings.HasSuffix(fields[2], "_test.go") {
 			size.tests += added + deleted
 		} else {
 			size.others += added + deleted
@@ -104,10 +104,6 @@ func requireBranch(root, name string) error {
 		return fmt.Errorf("-target には、1つ前のPRのブランチを指定してください: %q", name)
 	}
 	return nil
-}
-
-func isTest(path string) bool {
-	return inTestDir(path) || strings.HasSuffix(path, "_test.go")
 }
 
 // requireCommits は、コミットを忘れたまま0行として合格するのを防ぐ。

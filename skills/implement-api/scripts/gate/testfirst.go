@@ -22,25 +22,31 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 	if !compile.Passed {
 		return []Check{compile}
 	}
-	resultsDir := filepath.Join(root, config.TestResults)
-	if err := removeOldResults(resultsDir); err != nil {
-		return []Check{compile, newCheck("テスト結果", err)}
-	}
 
 	// テストが失敗するとコマンドも失敗するため、終了コードではなく結果のファイルで判定する。
-	run := runCommand(root, logDir, "red", config.Commands.UnitTest)
-	results, err := readResults(resultsDir)
+	unit, err := runTests(root, logDir, "red", config.Commands.UnitTest, config.TestResults)
 	if err != nil {
-		return []Check{compile, {Name: "テスト結果", Detail: err.Error() + "\n" + run.Detail, Log: run.Log}}
+		return []Check{compile, {Name: "テスト結果", Detail: err.Error() + "\n" + unit.command.Detail, Log: unit.command.Log}}
 	}
-	changed, err := changedTestFiles(root, state.BaseCommit)
+	integration, results, log := unit, unit.results, unit.command.Log
+	if config.separateIntegration() {
+		// UTが未実装のために失敗していても、結合テストは実行する。
+		integration, err = runTests(root, logDir, "red-integration", config.Commands.IntegrationTest, config.IntegrationTestResults)
+		// 結合テストがまだ1件もないリポジトリでは、コマンドが成功しても結果は出力されない。
+		if err != nil && !(errors.Is(err, errNoResults) && integration.command.Passed) {
+			return []Check{compile, {Name: "テスト結果", Detail: err.Error() + "\n" + integration.command.Detail, Log: integration.command.Log}}
+		}
+		results = append(results, integration.results...)
+		log += ", " + integration.command.Log
+	}
+	changed, err := changedTestFiles(root, config, state.BaseCommit)
 	if err != nil {
 		return []Check{compile, newCheck("変更したテスト", err)}
 	}
 
-	checks := []Check{compile, checkIntegrationTests(filepath.Dir(logDir), state.TaskID, results)}
+	checks := []Check{compile, checkIntegrationTests(filepath.Dir(logDir), state.TaskID, integration.results)}
 	for _, c := range judgeRed(results, changed, state.RedConfirmed, noBehaviorChange) {
-		c.Log = run.Log
+		c.Log = log
 		checks = append(checks, c)
 	}
 	for _, c := range checks {
@@ -49,7 +55,7 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 		}
 	}
 
-	snapshot, err := snapshotTests(root)
+	snapshot, err := snapshotTests(root, config)
 	if err != nil {
 		return append(checks, newCheck("テストの固定", err))
 	}
@@ -74,7 +80,7 @@ func judgeRed(results []testCase, changed []string, redConfirmed, noBehaviorChan
 		switch {
 		case noBehaviorChange || !r.definedIn(changed):
 			unexpected = append(unexpected, r.String())
-		case r.contextFailed():
+		case r.setupFailed():
 			brokenSetup = append(brokenSetup, r.String())
 		default:
 			red++
@@ -87,7 +93,7 @@ func judgeRed(results []testCase, changed []string, redConfirmed, noBehaviorChan
 	}
 	checks := []Check{
 		existing,
-		newCheck("テストの準備", listError("未実装ではなく、Springの起動に失敗しています", brokenSetup)),
+		newCheck("テストの準備", listError("未実装とは別の原因で失敗しています（Springの起動、存在しないメソッドや項目の参照）", brokenSetup)),
 	}
 	if noBehaviorChange || redConfirmed {
 		return checks
@@ -100,26 +106,26 @@ func judgeRed(results []testCase, changed []string, redConfirmed, noBehaviorChan
 }
 
 // checkSnapshot（G3）は、G2の後にテストが書き換えられていないことを確かめる。
-func checkSnapshot(root string, before map[string]string) error {
+func checkSnapshot(root string, config *Config, before map[string]string) error {
 	if before == nil {
 		return errors.New("G2で固定したテストの記録がありません")
 	}
-	now, err := snapshotTests(root)
+	now, err := snapshotTests(root, config)
 	if err != nil {
 		return err
 	}
 	return listError("G2の後にテストが変更されています。テストを直す場合は、UT担当に戻してG2からやり直してください", diffSnapshot(before, now))
 }
 
-// snapshotTests は、src/test にあるすべてのファイルのハッシュを返す。設定や期待値のファイルも含める。
-func snapshotTests(root string) (map[string]string, error) {
+// snapshotTests は、テストの置き場所にあるすべてのファイルのハッシュを返す。設定や期待値のファイルも含める。
+func snapshotTests(root string, config *Config) (map[string]string, error) {
 	files, err := listFiles(root)
 	if err != nil {
 		return nil, err
 	}
 	snapshot := map[string]string{}
 	for _, f := range files {
-		if !inTestDir(f) {
+		if !config.isTestFile(f) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, f))
@@ -151,7 +157,7 @@ func diffSnapshot(before, now map[string]string) []string {
 }
 
 // changedTestFiles は、起点のコミットから追加または変更されたテストのファイルを返す。
-func changedTestFiles(root, baseCommit string) ([]string, error) {
+func changedTestFiles(root string, config *Config, baseCommit string) ([]string, error) {
 	if baseCommit == "" {
 		return nil, errors.New("起点のコミットが記録されていません")
 	}
@@ -165,14 +171,12 @@ func changedTestFiles(root, baseCommit string) ([]string, error) {
 	}
 	var files []string
 	for _, f := range append(splitNUL(tracked), splitNUL(untracked)...) {
-		if inTestDir(f) {
+		if config.isTestFile(f) {
 			files = append(files, f)
 		}
 	}
 	return files, nil
 }
-
-func inTestDir(path string) bool { return strings.Contains("/"+path, "/src/test/") }
 
 // testCase は、JUnit形式のXMLに記録されたテスト1件の結果。
 type testCase struct {
@@ -197,11 +201,21 @@ func (c testCase) String() string { return c.Class + " > " + c.Name }
 
 func (c testCase) failed() bool { return len(c.Failures)+len(c.Errors) > 0 }
 
-func (c testCase) contextFailed() bool {
+// setupErrors は、テストの側に原因がある失敗の目印。
+// Groovyは、存在しないメソッドの呼び出しをコンパイルで検出しないため、実行時の例外で見分ける。
+var setupErrors = []string{
+	"Failed to load ApplicationContext",
+	"ApplicationContext failure threshold",
+	"groovy.lang.MissingMethodException",
+	"groovy.lang.MissingPropertyException",
+}
+
+func (c testCase) setupFailed() bool {
 	for _, f := range append(append([]testFailure{}, c.Failures...), c.Errors...) {
-		text := f.Message + f.Text
-		if strings.Contains(text, "Failed to load ApplicationContext") || strings.Contains(text, "ApplicationContext failure threshold") {
-			return true
+		for _, mark := range setupErrors {
+			if strings.Contains(f.Message+f.Text, mark) {
+				return true
+			}
 		}
 	}
 	return false
@@ -212,11 +226,34 @@ func (c testCase) definedIn(files []string) bool {
 	class, _, _ := strings.Cut(c.Class, "$") // @Nested のクラスは、外側のクラスのファイルにある
 	path := "/" + strings.ReplaceAll(class, ".", "/")
 	for _, f := range files {
-		if strings.HasSuffix("/"+f, path+".java") || strings.HasSuffix("/"+f, path+".kt") {
-			return true
+		for _, ext := range sourceExtensions {
+			if strings.HasSuffix("/"+f, path+ext) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// testRun は、テストのコマンドを1回実行した結果。
+type testRun struct {
+	command Check
+	results []testCase
+}
+
+var errNoResults = errors.New("テストの結果がありません")
+
+// runTests は、前回の結果を消してからテストを実行し、結果のファイルを読む。
+// テストの失敗は command に、結果を読めない場合は error に入る。
+func runTests(root, logDir, name, command, resultsDir string) (testRun, error) {
+	dir := filepath.Join(root, resultsDir)
+	if err := removeOldResults(dir); err != nil {
+		return testRun{command: newCheck(name, err)}, err
+	}
+	run := testRun{command: runCommand(root, logDir, name, command)}
+	var err error
+	run.results, err = readResults(dir)
+	return run, err
 }
 
 func readResults(dir string) ([]testCase, error) {
@@ -233,7 +270,7 @@ func readResults(dir string) ([]testCase, error) {
 		cases = append(cases, suite.Cases...)
 	}
 	if len(cases) == 0 {
-		return nil, fmt.Errorf("テストの結果がありません: %s", dir)
+		return nil, fmt.Errorf("%w: %s", errNoResults, dir)
 	}
 	return cases, nil
 }

@@ -19,7 +19,7 @@ func TestRedFailures(t *testing.T) {
 		"Springの起動失敗": {func(t *testing.T, r string) {
 			addFailingTest(t, r)
 			setResult(t, r, "NewTest", "Failed to load ApplicationContext for [x]")
-		}, "Springの起動に失敗しています"},
+		}, "未実装とは別の原因で失敗しています"},
 		"結果が出ない": {func(t *testing.T, r string) {
 			addFailingTest(t, r)
 			write(t, r, "fake-test.sh", "echo gradle-error; exit 1")
