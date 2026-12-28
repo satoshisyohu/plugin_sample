@@ -363,6 +363,11 @@ func listError(message string, items []string) error {
 	return errors.New(message + ":\n- " + strings.Join(items, "\n- "))
 }
 
+func sorted(items []string) []string {
+	sort.Strings(items)
+	return items
+}
+
 func orNone(items []string) string {
 	if len(items) == 0 {
 		return "なし"

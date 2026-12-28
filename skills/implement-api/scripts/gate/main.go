@@ -1,6 +1,6 @@
 // gate は、フェーズの合否を決定論的に判定するコマンドです。
 //
-//	go run -C <このフォルダ> . -project <プロジェクトのルート> <g0|g2|g3|g5|reset> <task-id>
+//	go run -C <このフォルダ> . -project <プロジェクトのルート> <g0|g1|approve|g2|g3|g5|reset> <task-id>
 //
 // 終了コードは 0=合格、1=不合格、2=使い方や環境の誤り、3=人の判断待ちです。
 // go run 経由では 0 以外がすべて 1 になるため、区別が必要な場合は最終行の RESULT を見ます。
@@ -27,7 +27,7 @@ const (
 )
 
 // gateOrder は実行順。前のゲートに合格していなければ次へ進めない。
-var gateOrder = []string{"g0", "g2", "g3", "g5"}
+var gateOrder = []string{"g0", "g1", "g2", "g3", "g5"}
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout))
@@ -43,7 +43,7 @@ func run(args []string, out io.Writer) int {
 		return finish(out, exitError)
 	}
 	if *project == "" || fs.NArg() != 2 {
-		fmt.Fprintln(out, "使い方: gate -project <dir> [-no-behavior-change] [-target <branch>] <g0|g2|g3|g5|reset> <task-id>")
+		fmt.Fprintln(out, "使い方: gate -project <dir> [-no-behavior-change] [-target <branch>] <g0|g1|approve|g2|g3|g5|reset> <task-id>")
 		return finish(out, exitError)
 	}
 	code, err := execute(*project, strings.ToLower(fs.Arg(0)), fs.Arg(1), options{*noBehaviorChange, *target}, out)
@@ -78,7 +78,7 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	workDir := filepath.Join(root, ".work", taskID)
 
 	index := gateIndex(command)
-	if index < 0 && command != "reset" {
+	if index < 0 && command != "reset" && command != "approve" {
 		return exitError, fmt.Errorf("不明なコマンドです: %s", command)
 	}
 
@@ -102,6 +102,12 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	if state.StoppedAt != "" {
 		return exitStop, fmt.Errorf("%s が%d回続けて不合格になり、停止しています。人が原因を確認してから reset してください", state.StoppedAt, maxFailures)
 	}
+	if command == "approve" && state.Gates["g1"].Status != statusPass {
+		return exitError, errors.New("g1 に合格していないため、承認を記録できません")
+	}
+	if index > gateIndex("g1") && state.ApprovedDesign == nil {
+		return exitError, errors.New("設計がまだ承認されていません。利用者の承認を得てから approve を実行してください")
+	}
 	if index > 0 {
 		if prev := gateOrder[index-1]; state.Gates[prev].Status != statusPass {
 			return exitError, fmt.Errorf("%s に合格していないため、%s は実行できません", prev, command)
@@ -111,6 +117,17 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	config, configErr := loadConfig(root)
 	if configErr != nil && command != "g0" {
 		return exitError, configErr
+	}
+
+	if command == "approve" {
+		checks, err := approve(root, workDir, config, state)
+		if err != nil {
+			return exitError, err
+		}
+		if !report(out, command, checks) {
+			return exitFail, nil
+		}
+		return exitPass, state.save(workDir)
 	}
 
 	// 途中で中断されても以前の合格が残らないよう、実行前に取り消しておく。
@@ -123,10 +140,15 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	var checks []Check
 	if command == "g0" {
 		checks = preflight(root, taskID, config, configErr, state)
-	} else if criteria := checkCriteria(root, config, state.Criteria); !criteria.Passed {
-		checks = []Check{criteria} // 緩められたコマンドを実行しても、判定にならない
 	} else {
-		checks = append([]Check{criteria}, runGate(command, root, logDir, config, state, opts)...)
+		checks = []Check{checkCriteria(root, config, state.Criteria)}
+		if command != "g1" {
+			checks = append(checks, checkApproval(workDir, state.ApprovedDesign))
+		}
+		// 緩められたコマンドや、承認されていない設計で検査しても、判定にならない。
+		if allPassed(checks) {
+			checks = append(checks, runGate(command, root, workDir, config, state, opts)...)
+		}
 	}
 
 	passed := report(out, command, checks)
@@ -148,8 +170,11 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	}
 }
 
-func runGate(command, root, logDir string, config *Config, state *State, opts options) []Check {
+func runGate(command, root, workDir string, config *Config, state *State, opts options) []Check {
+	logDir := filepath.Join(workDir, "gates")
 	switch command {
+	case "g1":
+		return designChecks(root, workDir, config)
 	case "g2":
 		return redChecks(root, logDir, config, state, opts.noBehaviorChange)
 	case "g3":

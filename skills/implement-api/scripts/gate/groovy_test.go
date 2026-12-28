@@ -48,7 +48,7 @@ func setSpec(t *testing.T, root, body string) {
 func TestGroovyUnitTestsWithSeparateIntegrationTests(t *testing.T) {
 	root := newSeparateProject(t)
 	setDesign(t, root, "| IT-01 | ある |")
-	expect(t, root, "g0", exitPass, "")
+	start(t, root)
 
 	write(t, root, "src/test/groovy/com/example/NewSpec.groovy", "class NewSpec {}")
 	setSpec(t, root, redFailure)
@@ -69,7 +69,7 @@ func TestGroovyUnitTestsWithSeparateIntegrationTests(t *testing.T) {
 
 func TestSeparateIntegrationTestsMayBeAbsent(t *testing.T) {
 	root := newSeparateProject(t)
-	expect(t, root, "g0", exitPass, "")
+	start(t, root)
 	write(t, root, "src/test/groovy/com/example/NewSpec.groovy", "class NewSpec {}")
 	setSpec(t, root, redFailure)
 	expect(t, root, "g2", exitPass, "設計書の結合テスト 0件")
@@ -81,7 +81,7 @@ func TestBrokenIntegrationTestCommand(t *testing.T) {
 	root := newSeparateProject(t)
 	write(t, root, "fake-it.sh", "echo no such task; exit 1")
 	commit(t, root)
-	expect(t, root, "g0", exitPass, "")
+	start(t, root)
 	write(t, root, "src/test/groovy/com/example/NewSpec.groovy", "class NewSpec {}")
 	setSpec(t, root, redFailure)
 	expect(t, root, "g2", exitFail, "no such task")
@@ -90,7 +90,7 @@ func TestBrokenIntegrationTestCommand(t *testing.T) {
 func TestGroovyMistakeIsNotRed(t *testing.T) {
 	for _, e := range []string{"MissingMethodException", "MissingPropertyException"} {
 		root := newSeparateProject(t)
-		expect(t, root, "g0", exitPass, "")
+		start(t, root)
 		write(t, root, "src/test/groovy/com/example/NewSpec.groovy", "class NewSpec {}")
 		setSpec(t, root, `<failure message="Condition failed with Exception">groovy.lang.`+e+`: No such</failure>`)
 		expect(t, root, "g2", exitFail, "未実装とは別の原因で失敗しています")

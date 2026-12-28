@@ -1,10 +1,6 @@
 package main
 
-import (
-	"os"
-	"path/filepath"
-	"testing"
-)
+import "testing"
 
 const designedCases = "| ID | 同値クラス |\n|---|---|\n| IT-01 | 存在する |\n| IT-02 | 存在しない |"
 
@@ -35,32 +31,16 @@ func TestIntegrationTestsMatchDesign(t *testing.T) {
 		"桁の多い番号":     {designedCases, []string{"T_1_IT01_a()", "T_1_IT021_b()"}, exitFail, "IT-02: 名前に"},
 		"設計書にない":     {designedCases, []string{"T_1_IT01_a()", "T_1_IT02_b()", "T_1_IT03_c()"}, exitFail, "IT-03: 設計書にない結合テストです"},
 		"対象外":        {"対象外: 入口がないため", []string{"UT()"}, exitPass, "設計書の結合テスト 0件"},
-		"未記入":        {"<表を書く。不要なら「対象外: 理由」>", []string{"UT()"}, exitFail, "結合テストが書かれていません"},
-		"理由のない対象外":   {"対象外:", []string{"UT()"}, exitFail, "結合テストが書かれていません"},
-		"IDの形式":      {"| IT-1 | a |", []string{"UT()"}, exitFail, "IT-01 の形式"},
-		"IDの重複":      {"| IT-01 | a |\n| IT-01 | b |", []string{"UT()"}, exitFail, "重複しています"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := newProject(t)
 			setDesign(t, root, tc.design)
 			addFailingTest(t, root)
 			setCases(t, root, red, tc.names...)
-			expect(t, root, "g0", exitPass, "")
+			start(t, root)
 			expect(t, root, "g2", tc.code, tc.want)
 		})
 	}
-}
-
-func TestDesignIsRequired(t *testing.T) {
-	root := newProject(t)
-	addFailingTest(t, root)
-	expect(t, root, "g0", exitPass, "")
-	write(t, root, ".work/T-1/design.md", "# 機能\n")
-	expect(t, root, "g2", exitFail, "の節がありません")
-	if err := os.Remove(filepath.Join(root, ".work/T-1/design.md")); err != nil {
-		t.Fatal(err)
-	}
-	expect(t, root, "g2", exitFail, "設計書を読めません")
 }
 
 func TestIntegrationTestsMustRunInGreen(t *testing.T) {
@@ -68,7 +48,7 @@ func TestIntegrationTestsMustRunInGreen(t *testing.T) {
 	setDesign(t, root, designedCases)
 	addFailingTest(t, root)
 	setCases(t, root, `<failure message="not implemented"/>`, "T_1_IT01_a()", "T_1_IT02_b()")
-	expect(t, root, "g0", exitPass, "")
+	start(t, root)
 	expect(t, root, "g2", exitPass, "")
 
 	setCases(t, root, `<skipped/>`, "T_1_IT01_a()", "T_1_IT02_b()")

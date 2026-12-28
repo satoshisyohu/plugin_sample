@@ -77,10 +77,78 @@ func setResult(t *testing.T, root, class, failure string) {
 		`<testsuite name="`+class+`"><testcase name="動く" classname="`+class+`">`+body+`</testcase></testsuite>`)
 }
 
-// setDesign は、結合テストの節だけを持つ設計書を用意する。
+const validDesign = `# 機能
+
+## 目的
+
+取り消せるようにする
+
+## API
+
+| 項目 | 内容 |
+|---|---|
+| メソッドとパス | POST /a |
+| リクエスト | なし |
+| 正常時のレスポンス | 200 |
+| 既存の呼び出し元への影響 | なし |
+
+## 認可
+
+対象外: 認証のないサンプルのため
+
+## 処理の流れ
+
+更新する
+
+## エラー
+
+なし
+
+## 変更するクラス
+
+| クラス | 役割 |
+|---|---|
+| A | 入口 |
+
+## 適用するルール
+
+| ID | 適用 |
+|---|---|
+| CM-01、CM-14〜16 | SHA-256で比べる |
+
+## テスト観点
+
+分岐
+
+## 結合テスト
+
+INTEGRATION
+
+## MRの分け方
+
+| 見込みの行数 | 本体 | テスト | 合計 |
+|---|---|---|---|
+| このPR | 100 | 200 | 300 |
+
+| IT-99 |
+
+## 決定事項
+
+なし
+`
+
+// start は、設計の承認まで進める。
+func start(t *testing.T, root string) {
+	t.Helper()
+	expect(t, root, "g0", exitPass, "")
+	expect(t, root, "g1", exitPass, "")
+	expect(t, root, "approve", exitPass, "")
+}
+
+// setDesign は、結合テストの節だけを差し替えた設計書を用意する。
 func setDesign(t *testing.T, root, section string) {
 	t.Helper()
-	write(t, root, ".work/T-1/design.md", "# 機能\n\n## 結合テスト\n\n"+section+"\n\n## MRの分け方\n\n| IT-99 |\n")
+	write(t, root, ".work/T-1/design.md", strings.Replace(validDesign, "INTEGRATION", section, 1))
 }
 
 // addFailingTest は、未実装のために失敗する新しいテストを加える。
@@ -94,7 +162,7 @@ func addFailingTest(t *testing.T, root string) {
 func implemented(t *testing.T, root string) {
 	t.Helper()
 	addFailingTest(t, root)
-	expect(t, root, "g0", exitPass, "")
+	start(t, root)
 	expect(t, root, "g2", exitPass, "RESULT: PASS")
 	setResult(t, root, "NewTest", "")
 }
@@ -182,10 +250,10 @@ func TestOrderIsEnforced(t *testing.T) {
 	root := newProject(t)
 	expect(t, root, "g2", exitError, "先に g0")
 	addFailingTest(t, root)
-	expect(t, root, "g0", exitPass, "")
+	start(t, root)
 	expect(t, root, "g3", exitError, "g2 に合格していない")
 	expect(t, root, "g2", exitPass, "")
-	expect(t, root, "g0", exitPass, "")
+	start(t, root)
 	expect(t, root, "g3", exitError, "g2 に合格していない")
 }
 
@@ -242,11 +310,11 @@ func TestUnrelatedFileIsNotRemoved(t *testing.T) {
 
 func TestBaseCommitSurvivesPreflightRerun(t *testing.T) {
 	root := newProject(t)
-	expect(t, root, "g0", exitPass, "")
+	start(t, root)
 	addFailingTest(t, root)
 	write(t, root, "src/test/java/NewTest.java", "@Disabled class A {}")
 	commit(t, root)
-	expect(t, root, "g0", exitPass, "")
+	start(t, root)
 	expect(t, root, "g2", exitPass, "")
 	setResult(t, root, "NewTest", "")
 	expect(t, root, "g3", exitFail, "NewTest.java: テストの無効化")
