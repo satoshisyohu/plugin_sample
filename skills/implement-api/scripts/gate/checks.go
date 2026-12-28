@@ -12,9 +12,9 @@ import (
 	"strings"
 )
 
-// disabledPattern はJUnit 5以降の @Disabled 系と、JUnit 4の @Ignore に一致する。
+// disabledPattern はJUnit 5以降の @Disabled 系、JUnit 4の @Ignore、Spockの実行を止める注釈に一致する。
 // コメント内の記述にも一致するが、見逃すより過剰に検出する方を選ぶ。
-var disabledPattern = regexp.MustCompile(`@(?:[\w.]+\.)?(?:Disabled\w*|Ignore)\b`)
+var disabledPattern = regexp.MustCompile(`@(?:[\w.]+\.)?(?:Disabled\w*|Ignore|IgnoreRest|IgnoreIf|PendingFeature|PendingFeatureIf|Requires)\b`)
 
 // preflight（G0）は、ルールや検証手段がないまま作業が始まるのを防ぐ。
 func preflight(root, taskID string, config *Config, configErr error, state *State) []Check {
@@ -44,7 +44,7 @@ func preflight(root, taskID string, config *Config, configErr error, state *Stat
 		checks = append(checks, newCheck("MRのマージ先", targetErr))
 	}
 
-	checks = append(checks, newCheck("ArchUnitテスト", findArchUnitTest(root)))
+	checks = append(checks, newCheck("ArchUnitテスト", findArchUnitTest(root, config)))
 
 	// 再実行で起点がずれると @Disabled の追加を見逃すため、最初の値を使い続ける。
 	var baseErr error
@@ -63,13 +63,13 @@ func preflight(root, taskID string, config *Config, configErr error, state *Stat
 	return append(checks, newCheck(".work の除外設定", ignoreErr))
 }
 
-func findArchUnitTest(root string) error {
+func findArchUnitTest(root string, config *Config) error {
 	files, err := sourceFiles(root)
 	if err != nil {
 		return err
 	}
 	for _, f := range files {
-		if !inTestDir(f) {
+		if !config.isTestFile(f) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, f))
@@ -77,7 +77,7 @@ func findArchUnitTest(root string) error {
 			return nil
 		}
 	}
-	return errors.New("src/test にArchUnitを使ったテストがありません")
+	return errors.New("ArchUnitを使ったテストがありません")
 }
 
 // greenChecks（G3）は、G2で固定したテストに、規約を守った実装で合格することを検証する。
@@ -88,7 +88,7 @@ func greenChecks(root, logDir string, config *Config, state *State) []Check {
 	}
 	checks := []Check{
 		compile,
-		newCheck("テストの変更", checkSnapshot(root, state.TestSnapshot)),
+		newCheck("テストの変更", checkSnapshot(root, config, state.TestSnapshot)),
 		newCheck("無効化されたテスト", findAddedDisabled(root, state.BaseCommit)),
 		runCommand(root, logDir, "lint", config.Commands.Lint),
 		runCommand(root, logDir, "architecture", config.Commands.Architecture),
@@ -103,21 +103,28 @@ func greenChecks(root, logDir string, config *Config, state *State) []Check {
 	if err := removeOldReport(reportPath); err != nil {
 		return append(checks, newCheck("coverage", err))
 	}
-	resultsDir := filepath.Join(root, config.TestResults)
-	if err := removeOldResults(resultsDir); err != nil {
-		return append(checks, newCheck("テスト結果", err))
-	}
-	test := runCommand(root, logDir, "unitTest", config.Commands.UnitTest)
-	checks = append(checks, test)
-	if !test.Passed {
+	unit, err := runTests(root, logDir, "unitTest", config.Commands.UnitTest, config.TestResults)
+	checks = append(checks, unit.command)
+	if !unit.command.Passed {
 		return checks
 	}
-	results, err := readResults(resultsDir)
 	if err != nil {
 		return append(checks, newCheck("テスト結果", err))
 	}
+	integration := unit
+	if config.separateIntegration() {
+		integration, err = runTests(root, logDir, "integrationTest", config.Commands.IntegrationTest, config.IntegrationTestResults)
+		checks = append(checks, integration.command)
+		if !integration.command.Passed {
+			return checks
+		}
+		// 結合テストがまだ1件もないリポジトリでは、結果は出力されない。
+		if err != nil && !errors.Is(err, errNoResults) {
+			return append(checks, newCheck("テスト結果", err))
+		}
+	}
 	return append(checks,
-		checkIntegrationTests(filepath.Dir(logDir), state.TaskID, results),
+		checkIntegrationTests(filepath.Dir(logDir), state.TaskID, integration.results),
 		checkCoverage(reportPath, config.Coverage.Line))
 }
 
@@ -251,8 +258,17 @@ func tail(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// sourceFiles は、JavaとKotlinのファイルを返す。
-func sourceFiles(root string) ([]string, error) { return listFiles(root, "*.java", "*.kt") }
+// sourceExtensions は、本体とテストのコードとして扱うファイルの拡張子。
+var sourceExtensions = []string{".java", ".kt", ".groovy"}
+
+// sourceFiles は、本体とテストのコードのファイルを返す。
+func sourceFiles(root string) ([]string, error) {
+	var patterns []string
+	for _, ext := range sourceExtensions {
+		patterns = append(patterns, "*"+ext)
+	}
+	return listFiles(root, patterns...)
+}
 
 // listFiles は、未追跡も含むファイルを返す。gitの除外対象は含めない。
 func listFiles(root string, patterns ...string) ([]string, error) {

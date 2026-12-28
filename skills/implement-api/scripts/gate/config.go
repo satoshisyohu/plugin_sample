@@ -23,9 +23,13 @@ type Config struct {
 		Lint         string `json:"lint"`
 		Architecture string `json:"architecture"`
 		UnitTest     string `json:"unitTest"`
+		// IntegrationTest は、結合テストをUTと別のコマンドで実行するリポジトリだけが指定する。
+		IntegrationTest string `json:"integrationTest"`
 	} `json:"commands"`
-	TestResults string `json:"testResults"` // JUnit形式のXMLが出力されるフォルダ
-	Coverage    struct {
+	TestSources            []string `json:"testSources"`            // テストの置き場所。省略すると src/test
+	TestResults            string   `json:"testResults"`            // JUnit形式のXMLが出力されるフォルダ
+	IntegrationTestResults string   `json:"integrationTestResults"` // commands.integrationTest の結果のフォルダ
+	Coverage               struct {
 		Line   float64 `json:"line"`
 		Report string  `json:"report"`
 	} `json:"coverage"`
@@ -89,6 +93,20 @@ func (c *Config) validate() error {
 	if !filepath.IsLocal(c.TestResults) {
 		errs = append(errs, fmt.Errorf("testResults はプロジェクト内の相対パスで指定してください: %q", c.TestResults))
 	}
+	switch separate, results := c.separateIntegration(), c.IntegrationTestResults; {
+	case separate != (results != ""):
+		errs = append(errs, errors.New("commands.integrationTest と integrationTestResults は、両方を指定するか、両方を省略してください"))
+	case separate && !filepath.IsLocal(results):
+		errs = append(errs, fmt.Errorf("integrationTestResults はプロジェクト内の相対パスで指定してください: %q", results))
+	case separate && filepath.Clean(results) == filepath.Clean(c.TestResults):
+		errs = append(errs, errors.New("integrationTestResults には、testResults と別のフォルダを指定してください"))
+	}
+	for _, dir := range c.TestSources {
+		// 本体のコードまでテストとして扱うと、G3で実装の変更をすべて不合格にしてしまう。
+		if !filepath.IsLocal(dir) || filepath.Clean(dir) == "." || strings.HasPrefix("src/main/", filepath.ToSlash(filepath.Clean(dir))+"/") {
+			errs = append(errs, fmt.Errorf("testSources には、テストだけが入るフォルダを相対パスで指定してください: %q", dir))
+		}
+	}
 	if !filepath.IsLocal(c.Coverage.Report) {
 		errs = append(errs, fmt.Errorf("coverage.report はプロジェクト内の相対パスで指定してください: %q", c.Coverage.Report))
 	}
@@ -97,6 +115,26 @@ func (c *Config) validate() error {
 		errs = append(errs, fmt.Errorf("mergeRequest.target にマージ先のブランチを指定してください: %q", t))
 	}
 	return errors.Join(errs...)
+}
+
+// separateIntegration は、結合テストをUTと別のコマンドで実行するかどうかを返す。
+func (c *Config) separateIntegration() bool {
+	return strings.TrimSpace(c.Commands.IntegrationTest) != ""
+}
+
+// isTestFile は、テストの置き場所にあるファイルかどうかを返す。複数のモジュールに分かれた構成にも対応する。
+// 設定を読めなかった場合は、既定の置き場所で判定する。
+func (c *Config) isTestFile(path string) bool {
+	sources := []string{"src/test"}
+	if c != nil && len(c.TestSources) > 0 {
+		sources = c.TestSources
+	}
+	for _, dir := range sources {
+		if strings.Contains("/"+path, "/"+filepath.ToSlash(filepath.Clean(dir))+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // rulePaths は全フェーズのルールを重複なしで返す。
