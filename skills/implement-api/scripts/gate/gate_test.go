@@ -186,7 +186,7 @@ func gitRun(t *testing.T, root string, args ...string) {
 func commit(t *testing.T, root string) {
 	t.Helper()
 	gitRun(t, root, "add", "-A")
-	gitRun(t, root, "commit", "-q", "-m", "c")
+	gitRun(t, root, "commit", "-q", "-m", "test: c")
 }
 
 // expect はゲートを実行し、終了コードと出力に含まれる文字列を確かめる。
