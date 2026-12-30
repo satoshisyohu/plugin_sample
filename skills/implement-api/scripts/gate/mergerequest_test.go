@@ -13,6 +13,7 @@ func readyForMergeRequest(t *testing.T, root string) {
 	t.Helper()
 	implemented(t, root)
 	expect(t, root, "g3", exitPass, "")
+	reviewed(t, root)
 	commit(t, root)
 	gitRun(t, root, "branch", "-f", "base")
 }
@@ -22,6 +23,7 @@ func verifyAndCommit(t *testing.T, root string) {
 	t.Helper()
 	expect(t, root, "g2", exitPass, "")
 	expect(t, root, "g3", exitPass, "")
+	reviewed(t, root)
 	commit(t, root)
 }
 

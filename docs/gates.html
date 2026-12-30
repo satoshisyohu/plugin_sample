@@ -2,7 +2,7 @@
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>springboot-dev の進め方とゲート</title>
-<meta name="description" content="springboot-devプラグインで、Spring BootのAPIを設計、テスト、実装の順に作る流れを示すフロー図。G0、G1、G2、G3、G5の各ゲートが見る項目、設計の承認の記録、hookが確認を求める操作と止める操作、不合格のときの戻り先、3回続けて失敗したときの停止、UTとITの分担、結合テストの照合、担当ごとの読み書きを、白黒とミント色の図と表で説明する。ワークフロー図、プロセス図。">
+<meta name="description" content="springboot-devプラグインで、Spring BootのAPIを設計、テスト、実装の順に作る流れを示すフロー図。G0からG5の各ゲートが見る項目、設計の承認の記録、hookが確認を求める操作と止める操作、不合格のときの戻り先、3回続けて失敗したときの停止、UTとITの分担、結合テストの照合、担当ごとの読み書きを、白黒とミント色の図と表で説明する。ワークフロー図、プロセス図。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0c0c0c);--ink:light-dark(#000,#f4f4f4);--soft:light-dark(#555,#b0b0b0);--line:light-dark(#d4d4d4,#3a3a3a);
 --field:light-dark(#b8f5d0,#0c0c0c);--fink:light-dark(#000,#b8f5d0);--gate:light-dark(#000,#b8f5d0);--gink:light-dark(#fff,#000);--mint:light-dark(#b8f5d0,#1d4a30)}
@@ -19,7 +19,7 @@ p{margin:0}code{font:13px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywher
 .lead>div{position:sticky;top:40px;display:grid;gap:20px;max-width:30em}
 .key{display:grid;gap:10px;margin:6px 0 0;padding:0;list-style:none}
 .key li{display:grid;grid-template-columns:56px 1fr;gap:14px;align-items:center}
-.key i{height:26px;border:2px solid currentColor}.key i{align-self:center}.key i.g{background:currentColor}.key .h{border-radius:20px}.key .f{border-style:dashed;border-width:1.5px}.key .b{border-width:2px 0 0;border-style:dashed;height:0}
+.key i{height:26px;border:2px solid currentColor}.key i{align-self:center}.key i.g{background:currentColor}.key .h{border-radius:20px}.key .b{border-width:2px 0 0;border-style:dashed;height:0}
 .flow{padding:clamp(28px,4vw,56px) max(3vw,16px);--l:92px;--o:92px;--gap:26px;max-width:860px}
 .phase,.outer{display:grid;grid-template-columns:minmax(0,1fr) var(--l)}
 .outer{grid-template-columns:minmax(0,1fr) var(--o)}
@@ -35,7 +35,6 @@ p{margin:0}code{font:13px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywher
 .human{border:2px solid var(--ink);background:var(--mint);border-radius:40px;padding:10px 24px;font-size:15px;line-height:1.5}.human b{font-size:17px}
 .gate{background:var(--gate);color:var(--gink);padding:12px 16px;display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:center;text-decoration:none}
 .gate .no{font-size:34px}.gate span{font-size:15px;line-height:1.5}.gate b{display:block;font-size:17px}
-.future{border:1.5px dashed var(--soft);color:var(--soft);padding:8px 16px;font-size:14px}
 .loop{border:2px dashed var(--ink);border-left:0;margin:26px 0;position:relative;display:grid;place-items:center;font-size:13px;line-height:1.4;padding:0 6px;text-align:center}
 .loop::before{content:"";position:absolute;left:0;top:-8px;border:7px solid transparent;border-right:10px solid var(--ink);border-left:0}
 .split{grid-template-rows:repeat(3,auto);row-gap:var(--gap)}.split>*{grid-row:1/4;grid-template-rows:subgrid}
@@ -81,7 +80,6 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <li><i class="g" style="padding:0;display:block"></i>ゲート。合格しないと先に進めない</li>
 <li><i class="h"></i>利用者（人）が判断するところ</li>
 <li><i class="b"></i>不合格のときの戻り先</li>
-<li><i class="f"></i>まだ作っていないゲート</li>
 </ul>
 <p>G1が見るのは、設計書の書き漏らしと形式だけです。設計の内容がよいかどうかは、利用者の承認で決まります。</p>
 </div></header>
@@ -118,7 +116,10 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 </div><div class="loop"><span><span class="phrase">本体の</span><span class="phrase">問題</span></span></div></div>
 </div><div class="loop"><span><span class="phrase">テスト</span><span class="phrase">の問題</span><br>G2から<br>やり直し</span></div></div>
 
-<div class="solo"><div class="future">G4 レビュー（未実装）：設計の意図や責務の分け方の確認</div></div>
+<div class="phase"><div class="main last2">
+<div class="step"><b>レビュー</b><span class="who">code-reviewer</span><p>設計書と規約に照らして、差分を確かめる。実装の説明は受け取らない</p><code class="out">→ review.json</code></div>
+<a class="gate" href="#g4"><span class="no">G4</span><span><b>レビュー</b>重大な指摘がないか。利用者が決めれば、理由を残して省略できる</span></a>
+</div><div class="stop">直してG3から</div></div>
 <div class="solo"><div class="step"><b>報告</b><span class="who">進行役</span><p>変更点、ゲートの結果、残った課題を伝える</p></div></div>
 <div class="solo"><div class="human"><b>コミットとPRの依頼</b><br>頼まれたときだけ行う。G5に合格していないpushやPRの作成は、hookが利用者に確認する</div></div>
 <div class="phase"><div class="main">
@@ -147,6 +148,9 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <div class="g" id="g3"><div><span class="no">G3</span><h3>Green</h3></div>
 <ol class="seq"><li><b>内容の記録</b>検査を始める前のファイルの内容を記録する<code class="src">integrity.go</code></li><li><b>コンパイル</b>失敗したら、ここで止まる<code class="src">checks.go</code></li><li class="wide"><b>すぐ終わる検査</b><ul><li>G2の後にテストが変わっていない <code class="src">testfirst.go</code></li><li><code>@Disabled</code>などの無効化が増えていない</li><li>静的解析</li><li>ArchUnit</li></ul><code class="src">checks.go</code></li><li><b>全テスト</b>UTの後にITを実行し、結果のXMLを読む<code class="src">testfirst.go</code></li><li style="flex:1.5 1 190px"><b>結果の確認</b><ul><li>設計書のITがすべて実行された <code class="src">integration.go</code></li><li>行カバレッジが設定ファイルの基準以上 <code class="src">checks.go</code></li></ul></li></ol>
 <p class="back"><b>戻り先</b>：本体の問題はapi-implementerに戻す。UTの誤りとカバレッジ不足はunit-tester、ITの誤りと設計書との不一致はintegration-testerに戻し、G2からやり直す。本体とテストのどちらが正しいかは、設計書で判断する</p></div>
+<div class="g" id="g4"><div><span class="no">G4</span><h3>レビュー</h3></div>
+<ol class="seq"><li><b>内容の一致</b>G3の後で、内容が変わっていない<code class="src">integrity.go</code></li><li class="wide"><b>レビューの形式</b><ul><li>5つの観点すべてに、確かめた内容が書かれている</li><li>指摘が引用した行と、根拠のルールIDが実在する</li></ul><code class="src">review.go</code></li><li><b>重大な指摘</b>1件もない。軽微な指摘は、表示するだけ<code class="src">review.go</code></li></ol>
+<p class="back"><b>戻り先</b>：本体の問題はapi-implementerに戻し、G3からやり直す。テストの問題は書いた担当に戻し、G2からやり直す。<br><b>省略</b>：指摘はAIの判断なので、誤りもある。利用者が決めれば、<code>-skip "理由"</code>で先に進める。理由は記録に残り、G5でも表示する。省略できるのはG4だけ</p></div>
 <div class="g" id="g5"><div><span class="no">G5</span><h3>MRのサイズと内容</h3></div>
 <ol class="seq"><li><b>変更行数</b>コミット済みの追加行と削除行の合計。文書と自動生成コードは数えない<code class="src">mergerequest.go</code></li><li><b>変更の有無</b>コミットが1つ以上ある<code class="src">mergerequest.go</code></li><li><b>メッセージの形式</b><code>feat: 内容</code>のような、Conventional Commitsの形式。リポジトリごとに変えられる<code class="src">commit.go</code></li><li><b>内容の一致</b>コミットした内容が、G3で確かめた内容と同じ<code class="src">integrity.go</code></li></ol>
 <p class="back"><b>戻り先</b>：行数の超過は、進行役が積み重ねたPRへの分け方を提案する。2本目以降は<code>-target</code>で1つ前のブランチと比べる。コミットメッセージの誤りは、進行役が直す。G3の後で本体を変えていたら、G3からやり直す</p></div>
@@ -154,19 +158,20 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 
 <section class="band mint"><h2>同じゲートで3回続けて不合格なら、人に戻す</h2>
 <p><span>同じ進め方を繰り返しても解決しない可能性が高いためです。G0は人が不足を補うものなので、回数に数えません。合格すると、そのゲートの回数は0に戻ります。</span></p>
-<ol class="seq"><li><b class="big">FAIL</b>1回目。原因を調べて差し戻す</li><li><b class="big">FAIL</b>2回目</li><li class="fill"><b class="big">STOP</b>3回目。どのゲートも実行できなくなる</li><li><b class="big">reset</b>利用者が原因を確かめ、再開を指示したときだけ。判定の基準の変更を認めるときにも使い、その場合はG0からやり直す</li></ol>
+<ol class="seq"><li><b class="big">FAIL</b>1回目。原因を調べて差し戻す</li><li><b class="big">FAIL</b>2回目</li><li class="fill"><b class="big">STOP</b>3回目。どのゲートも実行できなくなる（G4の省略はできる）</li><li><b class="big">reset</b>利用者が原因を確かめ、再開を指示したときだけ。判定の基準の変更を認めるときにも使い、その場合はG0からやり直す</li></ol>
 <p style="margin:22px auto 0"><span>前のゲートに合格していなければ、次は実行できません。ゲートをやり直すと、それ以降の合格も取り消されます。</span></p>
 </section>
 
 <section class="band" id="hook"><h2>hookは、ゲートを通らない操作に気づかせる</h2>
 <p><span>ゲートは、実行されたときにしか働きません。hookはClaude Codeが道具を使う直前と、応答を終える前に自動で動き、その間を補います。ゲートの記録があるプロジェクトだけで働きます。判定は<code class="src">hook.go</code>にあります。</span></p>
 <table class="stack"><thead><tr><th>動き</th><th>対象の操作</th><th>理由</th></tr></thead><tbody>
-<tr><td><b>利用者に確認</b></td><td><code>approve</code>、<code>reset</code></td><td>承認と再開は、人が決めることのため</td></tr>
+<tr><td><b>利用者に確認</b></td><td><code>approve</code>、<code>reset</code>、G4の省略</td><td>承認、再開、省略は、人が決めることのため</td></tr>
 <tr><td><b>利用者に確認</b></td><td>G5に合格していない、または確かめた後に内容が変わった状態での、pushとPRの作成</td><td>確かめていない内容を、気づかずに公開しないため</td></tr>
 <tr><td><b>利用者に確認</b></td><td><code>.work/</code>の削除と移動</td><td>失敗の回数や承認の記録も失われるため</td></tr>
 <tr><td><b>止める</b></td><td><code>state.json</code>や<code>gates/</code>など、ゲートの記録への書き込み</td><td>結果を書き込めるのは、ゲートコマンドだけのため</td></tr>
 <tr><td><b>止める</b></td><td>api-implementerによる、テストと判定の基準の変更</td><td>テストを変えて合格させないため</td></tr>
-<tr><td><b>続けるよう求める</b></td><td>設計の承認の後、G3に合格する前に応答を終えること。ゲートの実行ごとに1回だけ</td><td>途中のまま「完了」と報告しないため</td></tr>
+<tr><td><b>止める</b></td><td>code-reviewerによる<code>review.json</code>以外の変更と、ほかの担当による<code>review.json</code>の変更</td><td>レビューとその修正を、別の担当が行うため</td></tr>
+<tr><td><b>続けるよう求める</b></td><td>設計の承認の後、G4に合格するか省略する前に応答を終えること。ゲートの実行ごとに1回だけ</td><td>途中のまま「完了」と報告しないため</td></tr>
 <tr><td><b>記録する</b></td><td>応答を終えるとき、担当ごとの費用（ドルの目安）を<code>usage.json</code>に書く <code class="src">usage.go</code> <code class="src">pricing.go</code></td><td>費用のかかる段階を調べ、改善に使うため</td></tr>
 </tbody></table>
 <p style="margin:22px auto 0"><span>hookは、うっかりを防ぐためのものです。別の書き方のコマンドなど、すり抜ける方法は残るため、合否はゲートが決めます。</span></p>
@@ -198,10 +203,11 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <tr><td><b>unit-tester</b></td><td>design.md、context.md、共通ルール、UTと実装の規約</td><td>骨組み、UT</td><td>本体の処理を書かない。DBに接続しない。設計書にないテストを足さない</td></tr>
 <tr><td><b>integration-tester</b></td><td>design.md、context.md、ITの選び方、ITの規約、骨組み</td><td>IT</td><td>本体、骨組み、UTを変えない。設計書の表にないITを足さない</td></tr>
 <tr><td><b>api-implementer</b></td><td>design.md、context.md、共通ルール、実装の規約、骨組み、テスト</td><td>本体のコード</td><td>テストを変えない。設計書にない機能を足さない</td></tr>
-<tr><td><b>ゲートコマンド</b></td><td>設定ファイル、テスト結果、design.md</td><td>state.json、gates/、history.jsonl</td><td>これらの記録には、ほかの担当は書き込まない</td></tr>
+<tr><td><b>code-reviewer</b></td><td>design.md、差分（gates/changes.diff）、共通ルール、すべての規約</td><td>review.json</td><td>コードを変えない。好みの違いや、確かめていない推測を指摘しない</td></tr>
+<tr><td><b>ゲートコマンド</b></td><td>設定ファイル、テスト結果、design.md、review.json</td><td>state.json、gates/、history.jsonl</td><td>これらの記録には、ほかの担当は書き込まない</td></tr>
 </tbody></table>
 <h2 class="sub">当てはまる場合だけ読む文書</h2>
-<p><span>共通ルール（<code>common-rules.md</code>）の冒頭の表で決まります。設計のときに進行役が読み、unit-testerとapi-implementerにもパスを渡します。integration-testerに渡すのは、ファイル、外部サービス、イベントの文書だけです。</span></p>
+<p><span>共通ルール（<code>common-rules.md</code>）の冒頭の表で決まります。設計のときに進行役が読み、unit-tester、api-implementer、code-reviewerにもパスを渡します。integration-testerに渡すのは、ファイル、外部サービス、イベントの文書だけです。</span></p>
 <table class="stack"><thead><tr><th>内容</th><th>文書</th><th>読む条件</th></tr></thead><tbody>
 <tr><td><b>入力の検証</b></td><td><code>validation.md</code></td><td>リクエストの項目（パス、クエリ、ヘッダー、本文）を受け取る</td></tr>
 <tr><td><b>ファイル</b></td><td><code>files.md</code></td><td>ファイルを受け取る、読み込む、出力する、返す</td></tr>

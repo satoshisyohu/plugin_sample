@@ -41,8 +41,10 @@ const (
 var (
 	commandSeparator = regexp.MustCompile(`&&|\|\||[;|&\n()]`)
 	assignment       = regexp.MustCompile(`^[A-Za-z_]\w*=`)
-	recordPath       = regexp.MustCompile(`\.work/[^\s"']*(state\.json|history\.jsonl|usage\.json|gates\b)`)
-	redirectToRecord = regexp.MustCompile(`>\s*["']?[^\s"'>]*\.work/[^\s"']*(state\.json|history\.jsonl|usage\.json|gates/)`)
+	recordPath       = regexp.MustCompile(`\.work/[^\s"']*(state\.json|history\.jsonl|usage\.json|review\.json|gates\b)`)
+	redirectToRecord = regexp.MustCompile(`>\s*["']?[^\s"'>]*\.work/[^\s"']*(state\.json|history\.jsonl|usage\.json|review\.json|gates/)`)
+	skipFlag         = regexp.MustCompile(`^--?skip(=|$)`)
+	reviewPath       = regexp.MustCompile(`\.work/[^/]+/review\.json$`)
 )
 
 // runHook は、道具の実行前と、応答を終える前に呼ばれる。
@@ -102,6 +104,15 @@ func judgeWrite(input hookInput, path string, tasks []task) (decision, reason st
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(input.Cwd, path)
 	}
+	if input.AgentType == "springboot-dev:code-reviewer" {
+		if reviewPath.MatchString(filepath.ToSlash(path)) {
+			return "", ""
+		}
+		return decisionDeny, "レビューの担当が書き込めるのは review.json だけです。直してほしい点は、指摘として書いてください"
+	}
+	if reviewPath.MatchString(filepath.ToSlash(path)) {
+		return decisionDeny, "review.json は、レビューの担当だけが書き込みます。指摘が誤っていると考えた場合は、根拠を利用者に示して判断を求めてください"
+	}
 	if recordPath.MatchString(filepath.ToSlash(path)) {
 		return decisionDeny, "ゲートの記録は、ゲートコマンドだけが書き込みます。結果を変えたい場合は、原因を直してゲートを実行してください"
 	}
@@ -146,6 +157,9 @@ func judgeCommand(input hookInput, tasks []task) (decision, reason string) {
 		case name == "cd" && len(words) > 1:
 			dir = resolve(dir, words[1])
 		case name == "go" && strings.Contains(part, "scripts/gate"):
+			if slices.ContainsFunc(words, skipFlag.MatchString) {
+				return decisionAsk, "レビュー（G4）の指摘を直さずに先へ進みます。省略する理由は記録に残ります。よろしいですか？"
+			}
 			if slices.Contains(words, "approve") {
 				return decisionAsk, "設計を承認した内容として記録します。設計書の内容を確かめましたか？"
 			}
@@ -209,7 +223,7 @@ func unverified(dir string, tasks []task) string {
 	return ""
 }
 
-// stopReason は、承認された作業がG3に合格する前に終わろうとしていれば、続けるように求める理由を返す。
+// stopReason は、承認された作業がG4に合格する（または省略される）前に終わろうとしていれば、続けるように求める理由を返す。
 // 利用者の判断を待つために終えることもあるため、求めるのはゲートの実行ごとに1回だけとする。
 func stopReason(input hookInput, tasks []task) (string, error) {
 	if input.StopHookActive || len(input.BackgroundTasks) > 0 {
@@ -217,11 +231,15 @@ func stopReason(input hookInput, tasks []task) (string, error) {
 	}
 	for _, t := range tasks {
 		s := t.state
-		if s.ApprovedDesign == nil || s.Gates["g3"].Status == statusPass || s.StoppedAt != "" || s.Reminded || !t.current() {
+		if s.ApprovedDesign == nil || s.Gates["g4"].Status == statusPass || s.StoppedAt != "" || s.Reminded || !t.current() {
 			continue
 		}
 		s.Reminded = true
-		return fmt.Sprintf("%s はG3に合格していません。作業を続けてください。利用者の判断が必要な場合や、別の話題に答えただけの場合は、G3に合格していないことを伝えて終えてください", s.TaskID), s.save(t.workDir)
+		gate := "G3"
+		if s.Gates["g3"].Status == statusPass {
+			gate = "G4"
+		}
+		return fmt.Sprintf("%s は%sに合格していません。作業を続けてください。利用者の判断が必要な場合や、別の話題に答えただけの場合は、%sに合格していないことを伝えて終えてください", s.TaskID, gate, gate), s.save(t.workDir)
 	}
 	return "", nil
 }

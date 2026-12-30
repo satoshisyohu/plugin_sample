@@ -83,11 +83,17 @@ func recordTree(root string) (string, error) {
 
 // checkVerifiedContent（G5）は、G3で確かめた内容が、そのままコミットされていることを確かめる。
 func checkVerifiedContent(root, tree string) Check {
-	const name = "G3で確かめた内容との一致"
+	return compareTrees(root, tree, "HEAD", "G3で確かめた内容との一致",
+		"コミットした内容が、G3で確かめた内容と違います。コミット漏れなら加え、G3の後で変えたものならG3からやり直してください",
+		map[string]string{"A": "G3の後に追加", "D": "コミットされていない"})
+}
+
+// compareTrees は、G3で確かめた内容（tree）と now を比べる。labels は、追加と削除の表し方。
+func compareTrees(root, tree, now, name, message string, labels map[string]string) Check {
 	if tree == "" {
 		return newCheck(name, errors.New("G3で確かめた内容の記録がありません。G3からやり直してください"))
 	}
-	args := []string{"diff", "--name-status", "-z", "--no-renames", "--no-ext-diff", tree, "HEAD", "--", ":(top)"}
+	args := []string{"diff", "--name-status", "-z", "--no-renames", "--no-ext-diff", tree, now, "--", ":(top)"}
 	// ドキュメントと、名前が「.」で始まるもの（エディターの設定など）は、テストの結果に影響しない。
 	for _, p := range append([]string{"**/.*", "**/.*/**"}, documentPatterns...) {
 		args = append(args, ":(top,exclude,glob)"+p)
@@ -96,7 +102,6 @@ func checkVerifiedContent(root, tree string) Check {
 	if err != nil {
 		return newCheck(name, fmt.Errorf("G3で確かめた内容と比べられません。G3からやり直してください: %w", err))
 	}
-	labels := map[string]string{"A": "G3の後に追加", "D": "コミットされていない"}
 	var changed []string
 	for fields := splitNUL(out); len(fields) >= 2; fields = fields[2:] {
 		label, ok := labels[fields[0]]
@@ -108,5 +113,5 @@ func checkVerifiedContent(root, tree string) Check {
 	if rest := len(changed) - maxListed; rest > 0 {
 		changed = append(changed[:maxListed], fmt.Sprintf("ほか %d件", rest))
 	}
-	return newCheck(name, listError("コミットした内容が、G3で確かめた内容と違います。コミット漏れなら加え、G3の後で変えたものならG3からやり直してください", changed))
+	return newCheck(name, listError(message, changed))
 }

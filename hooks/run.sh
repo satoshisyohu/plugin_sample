@@ -9,7 +9,7 @@ done
 
 input=$(cat)
 case $input in
-  *push*|*" pr "*|*" mr "*|*.work*|*approve*|*reset*|*api-implementer*|*'"Stop"'*) ;;
+  *push*|*" pr "*|*" mr "*|*.work*|*approve*|*reset*|*-skip*|*api-implementer*|*code-reviewer*|*'"Stop"'*) ;;
   *) exit 0 ;;
 esac
 printf '%s' "$input" | go run -C "$(dirname "$0")/../skills/implement-api/scripts/gate" . hook

@@ -1,6 +1,6 @@
 // gate は、フェーズの合否を決定論的に判定するコマンドです。
 //
-//	go run -C <このフォルダ> . -project <プロジェクトのルート> <g0|g1|approve|g2|g3|g5|reset> <task-id>
+//	go run -C <このフォルダ> . -project <プロジェクトのルート> <g0|g1|approve|g2|g3|g4|g5|reset> <task-id>
 //
 // 終了コードは 0=合格、1=不合格、2=使い方や環境の誤り、3=人の判断待ちです。
 // go run 経由では 0 以外がすべて 1 になるため、区別が必要な場合は最終行の RESULT を見ます。
@@ -28,7 +28,7 @@ const (
 )
 
 // gateOrder は実行順。前のゲートに合格していなければ次へ進めない。
-var gateOrder = []string{"g0", "g1", "g2", "g3", "g5"}
+var gateOrder = []string{"g0", "g1", "g2", "g3", "g4", "g5"}
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "hook" {
@@ -47,14 +47,21 @@ func run(args []string, out io.Writer) int {
 	project := fs.String("project", "", "Spring Bootプロジェクトのルート（必須）")
 	noBehaviorChange := fs.Bool("no-behavior-change", false, "G2で、動作を変えない変更として判定する")
 	target := fs.String("target", "", "G5の比較先。積み重ねたPRで、1つ前のブランチを指定する")
+	var skip string
+	fs.Func("skip", "G4を省略する理由。利用者が省略を決めた場合だけ指定する", func(reason string) error {
+		if skip = strings.TrimSpace(reason); skip == "" {
+			return errors.New("省略する理由を書いてください")
+		}
+		return nil
+	})
 	if err := fs.Parse(args); err != nil {
 		return finish(out, exitError)
 	}
 	if *project == "" || fs.NArg() != 2 {
-		fmt.Fprintln(out, "使い方: gate -project <dir> [-no-behavior-change] [-target <branch>] <g0|g1|approve|g2|g3|g5|reset> <task-id>")
+		fmt.Fprintln(out, "使い方: gate -project <dir> [-no-behavior-change] [-target <branch>] [-skip <理由>] <g0|g1|approve|g2|g3|g4|g5|reset> <task-id>")
 		return finish(out, exitError)
 	}
-	code, err := execute(*project, strings.ToLower(fs.Arg(0)), fs.Arg(1), options{*noBehaviorChange, *target}, out)
+	code, err := execute(*project, strings.ToLower(fs.Arg(0)), fs.Arg(1), options{*noBehaviorChange, *target, skip}, out)
 	if err != nil {
 		fmt.Fprintln(out, "エラー:", err)
 	}
@@ -71,6 +78,7 @@ func finish(out io.Writer, code int) int {
 type options struct {
 	noBehaviorChange bool
 	target           string
+	skip             string // G4を省略する理由
 }
 
 func execute(project, command, taskID string, opts options, out io.Writer) (int, error) {
@@ -90,6 +98,9 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	index := gateIndex(command)
 	if index < 0 && command != "reset" && command != "approve" {
 		return exitError, fmt.Errorf("不明なコマンドです: %s", command)
+	}
+	if opts.skip != "" && command != "g4" {
+		return exitError, errors.New("省略できるのは g4 だけです")
 	}
 
 	state, err := loadState(workDir)
@@ -112,7 +123,7 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 		}
 		return exitPass, appendHistory(workDir, newHistoryEntry(command, started, exitPass, nil))
 	}
-	if state.StoppedAt != "" {
+	if state.StoppedAt != "" && !(state.StoppedAt == "g4" && opts.skip != "") {
 		return exitStop, fmt.Errorf("%s が%d回続けて不合格になり、停止しています。人が原因を確認してから reset してください", state.StoppedAt, maxFailures)
 	}
 	if command == "approve" && state.Gates["g1"].Status != statusPass {
@@ -170,6 +181,10 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 
 	passed := report(out, command, checks)
 	state.finish(command, passed)
+	if passed && opts.skip != "" {
+		state.Gates[command] = GateState{Status: statusPass, Skipped: opts.skip}
+		state.StoppedAt = ""
+	}
 	if err := writeJSON(filepath.Join(logDir, command+".json"), Result{Gate: command, Passed: passed, Checks: checks}); err != nil {
 		return exitError, err
 	}
@@ -206,13 +221,28 @@ func runGate(command, root, workDir string, config *Config, state *State, opts o
 		if err != nil {
 			return []Check{newCheck("確かめる内容の記録", err)}
 		}
+		if err := removeReview(workDir); err != nil {
+			return []Check{newCheck("前回のレビューの削除", err)}
+		}
 		checks := greenChecks(root, logDir, config, state)
 		if allPassed(checks) {
 			state.VerifiedTree = tree
+			if err := prepareReview(root, workDir, tree, config, state); err != nil {
+				checks = append(checks, newCheck("レビューする差分", err))
+			}
 		}
 		return checks
+	case "g4":
+		if opts.skip != "" {
+			return []Check{skippedReview(opts.skip)}
+		}
+		return reviewChecks(root, workDir, config, state)
 	default:
-		return mergeRequestChecks(root, config, state, opts.target)
+		checks := mergeRequestChecks(root, config, state, opts.target)
+		if reason := state.Gates["g4"].Skipped; reason != "" {
+			checks = append(checks, skippedReview(reason)) // PRを見る人に伝えられるよう、最後にもう一度出す
+		}
+		return checks
 	}
 }
 

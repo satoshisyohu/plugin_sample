@@ -58,6 +58,7 @@ func TestCommitMessageGate(t *testing.T) {
 			}
 			expect(t, root, "g2", exitPass, "")
 			expect(t, root, "g3", exitPass, "")
+			reviewed(t, root)
 			if tc.message != "" {
 				gitRun(t, root, "add", "-A")
 				gitRun(t, root, "commit", "-q", "-m", tc.message)

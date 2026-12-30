@@ -55,13 +55,16 @@ func TestHookOnCommands(t *testing.T) {
 		"go run -C /p/scripts/gate . -project /a approve T-1": ask,
 		"go run -C /p/scripts/gate . -project /a reset T-1":   ask,
 		"go run -C /p/scripts/gate . -project /a g2 T-1":      "",
-		"git reset HEAD":                                      "",
-		"rm -rf .work/T-1":                                    ask,
-		"echo {} > .work/T-1/state.json":                      deny,
-		"sed -i '' s/a/b/ .work/T-1/gates/g3.json":            deny,
-		"cat .work/T-1/gates/g3.json 2>/dev/null":             "",
-		"grep x .work/T-1/state.json > /tmp/out.txt":          "",
-		"cp .work/T-1/design.md /tmp/design.md":               "",
+		`go run -C /p/scripts/gate . -project /a -skip "誤りのため" g4 T-1`: ask,
+		"go run -C /p/scripts/gate . -project /a -skip=x g4 T-1":       ask,
+		"echo {} > .work/T-1/review.json":                              deny,
+		"git reset HEAD":                                               "",
+		"rm -rf .work/T-1":                                             ask,
+		"echo {} > .work/T-1/state.json":                               deny,
+		"sed -i '' s/a/b/ .work/T-1/gates/g3.json":                     deny,
+		"cat .work/T-1/gates/g3.json 2>/dev/null":                      "",
+		"grep x .work/T-1/state.json > /tmp/out.txt":                   "",
+		"cp .work/T-1/design.md /tmp/design.md":                        "",
 	} {
 		expectOutput(t, command, bash(t, root, command), want)
 	}
@@ -71,6 +74,7 @@ func TestHookAllowsVerifiedPush(t *testing.T) {
 	root := newProject(t)
 	implemented(t, root)
 	expect(t, root, "g3", exitPass, "")
+	reviewed(t, root)
 	expectOutput(t, "G5の前", bash(t, root, "git push"), "G5に合格していません")
 	commit(t, root)
 	expect(t, root, "g5", exitPass, "")
@@ -89,6 +93,10 @@ func TestHookOnWrites(t *testing.T) {
 		{"", ".work/T-1/state.json", "deny"},
 		{"springboot-dev:unit-tester", ".work/T-1/gates/g3.json", "deny"},
 		{"", ".work/T-1/design.md", ""},
+		{"", ".work/T-1/review.json", "レビューの担当だけ"},
+		{"springboot-dev:code-reviewer", ".work/T-1/review.json", ""},
+		{"springboot-dev:code-reviewer", "src/main/java/A.java", "deny"},
+		{"other:code-reviewer", "src/main/java/A.java", ""},
 		{"springboot-dev:api-implementer", "src/test/java/NewTest.java", "はテストです"},
 		{"springboot-dev:api-implementer", configPath, "は判定の基準です"},
 		{"springboot-dev:api-implementer", "src/main/java/A.java", ""},
@@ -124,7 +132,9 @@ func TestHookOnStop(t *testing.T) {
 	expectOutput(t, "G2の後", stop(root, nil), "T-1 はG3に合格していません")
 	setResult(t, root, "NewTest", "")
 	expect(t, root, "g3", exitPass, "")
-	expectOutput(t, "G3の後", stop(root, nil), "")
+	expectOutput(t, "G3の後", stop(root, nil), "T-1 はG4に合格していません")
+	reviewed(t, root)
+	expectOutput(t, "G4の後", stop(root, nil), "")
 
 	write(t, root, "broken-lint", "")
 	for range maxFailures {

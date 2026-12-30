@@ -113,6 +113,7 @@ func TestTestSourcesCountAsTests(t *testing.T) {
 	write(t, root, "src/integrationTest/java/A.java", strings.Repeat("x\n", 500))
 	expect(t, root, "g2", exitPass, "")
 	expect(t, root, "g3", exitPass, "")
+	reviewed(t, root)
 	commit(t, root)
 	expect(t, root, "g5", exitPass, "上限 700行")
 }
