@@ -21,6 +21,7 @@ type State struct {
 	TaskID     string `json:"taskId"`
 	BaseCommit string `json:"baseCommit"`         // 作業開始時のコミット
 	Branch     string `json:"branch,omitempty"`   // 最後にゲートを実行したブランチ
+	Small      bool   `json:"small,omitempty"`    // 小さな変更のための軽量版で進めているかどうか
 	Reminded   bool   `json:"reminded,omitempty"` // 途中で終わらないよう、hookが求めたかどうか
 	StoppedAt  string `json:"stoppedAt,omitempty"`
 	// RedConfirmed は、新しいテストが未実装のために失敗することを確認済みかどうか。

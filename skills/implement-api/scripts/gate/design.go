@@ -74,19 +74,22 @@ func loadDesign(workDir string) (design, error) {
 }
 
 // designChecks（G1）は、設計書が、承認を求められるところまで埋まっているかを検証する。
-func designChecks(root, workDir string, config *Config) []Check {
+func designChecks(root, workDir string, config *Config, state *State) []Check {
 	d, err := loadDesign(workDir)
 	if err != nil {
 		return []Check{newCheck("設計書", err)}
 	}
-	return append([]Check{
-		newCheck("必須項目", d.checkRequired()),
-		newCheck("見込みの行数", d.checkEstimate()),
-		newCheck("ルールID", d.checkRuleIDs(root, config)),
-	}, caseChecks(workDir, d)...)
+	checks := []Check{newCheck("必須項目", d.checkRequired(state.procedure()))}
+	if state.Small {
+		checks = append(checks, newCheck("軽量版の条件", d.checkSmallConditions()))
+	} else {
+		checks = append(checks, newCheck("見込みの行数", d.checkEstimate()))
+	}
+	checks = append(checks, newCheck("ルールID", d.checkRuleIDs(root, config)))
+	return append(checks, caseChecks(workDir, d)...)
 }
 
-func (d design) checkRequired() error {
+func (d design) checkRequired(p procedure) error {
 	var problems []string
 	for name, body := range d {
 		if name == decisionsSection {
@@ -96,9 +99,9 @@ func (d design) checkRequired() error {
 			problems = append(problems, fmt.Sprintf("%s: ひな形の記入欄が残っています: %s", name, p))
 		}
 	}
-	for _, name := range requiredSections {
+	for _, name := range p.required {
 		body, ok := d[name]
-		switch rows := requiredRows[name]; {
+		switch rows := p.rows[name]; {
 		case !ok:
 			problems = append(problems, name+": 節がありません")
 		case !hasContent(body):
@@ -231,7 +234,7 @@ func expandRuleIDs(text string) []string {
 
 // approve は、利用者が承認した設計書の内容を記録する。
 func approve(root, workDir string, config *Config, state *State) ([]Check, error) {
-	checks := designChecks(root, workDir, config)
+	checks := designChecks(root, workDir, config, state)
 	if !allPassed(checks) {
 		return checks, nil
 	}
@@ -247,7 +250,7 @@ func approve(root, workDir string, config *Config, state *State) ([]Check, error
 	if decisionsErr != nil {
 		return checks, nil
 	}
-	now, err := approvedHashes(workDir, d)
+	now, err := approvedHashes(workDir, d, state)
 	if err != nil {
 		return nil, err
 	}
@@ -264,21 +267,21 @@ func approve(root, workDir string, config *Config, state *State) ([]Check, error
 }
 
 // checkApproval は、承認された内容のまま作業が進んでいるかを確かめる。
-func checkApproval(workDir string, approved map[string]string) Check {
+func checkApproval(workDir string, state *State) Check {
 	const name = "承認した設計"
 	d, err := loadDesign(workDir)
 	if err != nil {
 		return newCheck(name, err)
 	}
-	now, err := approvedHashes(workDir, d)
+	now, err := approvedHashes(workDir, d, state)
 	if err != nil {
 		return newCheck(name, err)
 	}
 	return newCheck(name, listError("承認の後に、設計の次の部分が変わっています。元に戻すか、利用者の承認を得て approve を実行してください",
-		diffSnapshot(approved, now)))
+		diffSnapshot(state.ApprovedDesign, now)))
 }
 
-func approvedHashes(workDir string, d design) (map[string]string, error) {
+func approvedHashes(workDir string, d design, state *State) (map[string]string, error) {
 	cases, err := os.ReadFile(filepath.Join(workDir, casesFile))
 	if err != nil {
 		return nil, fmt.Errorf("結合テストのケース表を読めません: %w", err)
@@ -288,7 +291,7 @@ func approvedHashes(workDir string, d design) (map[string]string, error) {
 		sum := sha256.Sum256([]byte(strings.TrimSpace(text)))
 		hashes[name] = hex.EncodeToString(sum[:])
 	}
-	for _, name := range approvedSections {
+	for _, name := range state.procedure().approved {
 		record(name, d[name])
 	}
 	record(casesFile, string(cases))

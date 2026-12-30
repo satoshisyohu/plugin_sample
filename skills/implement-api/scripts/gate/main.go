@@ -46,6 +46,7 @@ func run(args []string, out io.Writer) int {
 	fs.SetOutput(out)
 	project := fs.String("project", "", "Spring Bootプロジェクトのルート（必須）")
 	noBehaviorChange := fs.Bool("no-behavior-change", false, "G2で、動作を変えない変更として判定する")
+	small := fs.Bool("small", false, "G0で、小さな変更のための軽量版として始める")
 	target := fs.String("target", "", "G5の比較先。積み重ねたPRで、1つ前のブランチを指定する")
 	var skip string
 	fs.Func("skip", "G4を省略する理由。利用者が省略を決めた場合だけ指定する", func(reason string) error {
@@ -58,10 +59,10 @@ func run(args []string, out io.Writer) int {
 		return finish(out, exitError)
 	}
 	if *project == "" || fs.NArg() != 2 {
-		fmt.Fprintln(out, "使い方: gate -project <dir> [-no-behavior-change] [-target <branch>] [-skip <理由>] <g0|g1|approve|g2|g3|g4|g5|reset> <task-id>")
+		fmt.Fprintln(out, "使い方: gate -project <dir> [-small] [-no-behavior-change] [-target <branch>] [-skip <理由>] <g0|g1|approve|g2|g3|g4|g5|reset> <task-id>")
 		return finish(out, exitError)
 	}
-	code, err := execute(*project, strings.ToLower(fs.Arg(0)), fs.Arg(1), options{*noBehaviorChange, *target, skip}, out)
+	code, err := execute(*project, strings.ToLower(fs.Arg(0)), fs.Arg(1), options{*small, *noBehaviorChange, *target, skip}, out)
 	if err != nil {
 		fmt.Fprintln(out, "エラー:", err)
 	}
@@ -76,6 +77,7 @@ func finish(out io.Writer, code int) int {
 }
 
 type options struct {
+	small            bool
 	noBehaviorChange bool
 	target           string
 	skip             string // G4を省略する理由
@@ -101,6 +103,10 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	}
 	if opts.skip != "" && command != "g4" {
 		return exitError, errors.New("省略できるのは g4 だけです")
+	}
+
+	if opts.small && command != "g0" {
+		return exitError, errors.New("-small は g0 だけで指定します")
 	}
 
 	state, err := loadState(workDir)
@@ -157,6 +163,12 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 		return code, appendHistory(workDir, newHistoryEntry(command, started, code, checks))
 	}
 
+	if command == "g0" {
+		if err := state.setSmall(opts.small); err != nil {
+			return exitError, err
+		}
+	}
+
 	// 途中で中断されても以前の合格が残らないよう、実行前に取り消しておく。
 	state.begin(index)
 	state.Branch, _ = currentBranch(root)
@@ -171,7 +183,7 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	} else {
 		checks = []Check{checkCriteria(root, config, state.Criteria)}
 		if command != "g1" {
-			checks = append(checks, checkApproval(workDir, state.ApprovedDesign))
+			checks = append(checks, checkApproval(workDir, state))
 		}
 		// 緩められたコマンドや、承認されていない設計で検査しても、判定にならない。
 		if allPassed(checks) {
@@ -212,7 +224,7 @@ func runGate(command, root, workDir string, config *Config, state *State, opts o
 	logDir := filepath.Join(workDir, "gates")
 	switch command {
 	case "g1":
-		return designChecks(root, workDir, config)
+		return designChecks(root, workDir, config, state)
 	case "g2":
 		return redChecks(root, logDir, config, state, opts.noBehaviorChange)
 	case "g3":

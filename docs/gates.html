@@ -63,11 +63,19 @@ p{margin:0}code{font:13px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywher
 .col code{display:block}
 table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}th,td{text-align:start;vertical-align:top;padding:12px 14px 12px 0;border-bottom:1px solid var(--line)}thead th{border-bottom:2px solid var(--ink)}
 a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px}
+.lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.lanes>*{position:relative}.lanes .all{grid-column:1/-1}
+.lanes>*::after,.lanes>.all::before{content:"";position:absolute;top:100%;left:50%;width:2px;height:26px;background:var(--ink)}
+.lanes>.all::before{left:calc(25% - 6px)}.lanes>.all::after{left:calc(75% + 6px)}.lanes>.end::before,.lanes>.end::after{display:none}
+.lanes .human{text-align:center}.lanes .fillhead{border-width:4px}.lanes .fillhead b{font-size:22px}
+.lanes .ag,.lkey .ag{border-left-width:14px}.lanes .who{overflow-wrap:anywhere}
+.lkey{display:flex;flex-wrap:wrap;gap:8px 32px;list-style:none;padding:0;margin-block:22px;font-size:15px}.lkey li{display:flex;gap:12px;align-items:center}.lkey i{width:48px;height:24px;border:2px solid var(--ink)}
+.switch{border:2px dashed var(--ink);padding:14px 18px;font-size:15px}
 @media(max-width:1000px){.top{grid-template-columns:minmax(0,1fr)}.lead{border-right:0;border-bottom:1px solid var(--line)}.lead>div{position:static;max-width:none}.key{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.flow{max-width:none}}
 @media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1140px){.g{grid-template-columns:minmax(0,1fr)}.back{grid-column:1}.g{gap:14px}.g .no{display:inline-block;margin-right:12px}.g h3{display:inline}
 .seq{display:block}.seq>li{margin-bottom:26px}.seq>li+li::before{left:34px;top:-20px;margin:0;border:7px solid transparent;border-top:12px solid var(--ink);border-bottom:0}.mint .seq>li+li::before{border-color:var(--fink) transparent transparent}}
-@media(max-width:600px){.flow{--l:56px;--o:60px}.loop{padding:0 1px;font-size:12px}.split .loop i{width:calc(100% + 2px);margin-left:-1px}.gate{grid-template-columns:1fr}.gate .no{font-size:28px}.step,.gate{padding:10px 12px}.human{border-radius:26px;padding:10px 16px}
+@media(max-width:600px){.flow{--l:56px;--o:60px}.loop{padding:0 1px;font-size:12px}.split .loop i{width:calc(100% + 2px);margin-left:-1px}.gate{grid-template-columns:1fr}.gate .no{font-size:28px}.step,.gate{padding:10px 12px}.lanes{column-gap:12px}.lanes .step b{display:block}.lanes .ag{border-left-width:8px}.human{border-radius:26px;padding:10px 16px}
 .stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--soft)}}
 </style></head><body>
 
@@ -81,6 +89,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <li><i class="h"></i>利用者（人）が判断するところ</li>
 <li><i class="b"></i>不合格のときの戻り先</li>
 </ul>
+<p>この図は通常版の流れです。小さな変更には<a href="#small">軽量版</a>があります。</p>
 <p>G1が見るのは、設計書の書き漏らしと形式だけです。設計の内容がよいかどうかは、利用者の承認で決まります。</p>
 </div></header>
 
@@ -149,7 +158,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <ol class="seq"><li><b>内容の記録</b>検査を始める前のファイルの内容を記録する<code class="src">integrity.go</code></li><li><b>コンパイル</b>失敗したら、ここで止まる<code class="src">checks.go</code></li><li class="wide"><b>すぐ終わる検査</b><ul><li>G2の後にテストが変わっていない <code class="src">testfirst.go</code></li><li><code>@Disabled</code>などの無効化が増えていない</li><li>静的解析</li><li>ArchUnit</li></ul><code class="src">checks.go</code></li><li><b>全テスト</b>UTの後にITを実行し、結果のXMLを読む<code class="src">testfirst.go</code></li><li style="flex:1.5 1 190px"><b>結果の確認</b><ul><li>ケース表のITがすべて実行された <code class="src">integration.go</code></li><li>行カバレッジが設定ファイルの基準以上 <code class="src">checks.go</code></li></ul></li></ol>
 <p class="back"><b>戻り先</b>：本体の問題はapi-implementerに戻す。UTの誤りとカバレッジ不足はunit-tester、ITの誤りとケース表との不一致はintegration-testerに戻し、G2からやり直す。本体とテストのどちらが正しいかは、設計書で判断する</p></div>
 <div class="g" id="g4"><div><span class="no">G4</span><h3>レビュー</h3></div>
-<ol class="seq"><li><b>内容の一致</b>G3の後で、内容が変わっていない<code class="src">integrity.go</code></li><li class="wide"><b>レビューの形式</b><ul><li>5つの観点すべてに、確かめた内容が書かれている</li><li>指摘が引用した行と、根拠のルールIDが実在する</li></ul><code class="src">review.go</code></li><li><b>重大な指摘</b>1件もない。軽微な指摘は、表示するだけ<code class="src">review.go</code></li></ol>
+<ol class="seq"><li><b>内容の一致</b>G3の後で、内容が変わっていない<code class="src">integrity.go</code></li><li class="wide"><b>レビューの形式</b><ul><li>決められた観点すべてに、確かめた内容が書かれている</li><li>指摘が引用した行と、根拠のルールIDが実在する</li></ul><code class="src">review.go</code></li><li><b>重大な指摘</b>1件もない。軽微な指摘は、表示するだけ<code class="src">review.go</code></li></ol>
 <p class="back"><b>戻り先</b>：本体の問題はapi-implementerに戻し、G3からやり直す。テストの問題は書いた担当に戻し、G2からやり直す。<br><b>省略</b>：指摘はAIの判断なので、誤りもある。利用者が決めれば、<code>-skip "理由"</code>で先に進める。理由は記録に残り、G5でも表示する。省略できるのはG4だけ</p></div>
 <div class="g" id="g5"><div><span class="no">G5</span><h3>MRのサイズと内容</h3></div>
 <ol class="seq"><li><b>変更行数</b>コミット済みの追加行と削除行の合計。文書と自動生成コードは数えない<code class="src">mergerequest.go</code></li><li><b>変更の有無</b>コミットが1つ以上ある<code class="src">mergerequest.go</code></li><li><b>メッセージの形式</b><code>feat: 内容</code>のような、Conventional Commitsの形式。リポジトリごとに変えられる<code class="src">commit.go</code></li><li><b>内容の一致</b>コミットした内容が、G3で確かめた内容と同じ<code class="src">integrity.go</code></li></ol>
@@ -160,6 +169,34 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <p><span>同じ進め方を繰り返しても解決しない可能性が高いためです。G0は人が不足を補うものなので、回数に数えません。合格すると、そのゲートの回数は0に戻ります。</span></p>
 <ol class="seq"><li><b class="big">FAIL</b>1回目。原因を調べて差し戻す</li><li><b class="big">FAIL</b>2回目</li><li class="fill"><b class="big">STOP</b>3回目。どのゲートも実行できなくなる（G4の省略はできる）</li><li><b class="big">reset</b>利用者が原因を確かめ、再開を指示したときだけ。判定の基準の変更を認めるときにも使い、その場合はG0からやり直す</li></ol>
 <p style="margin:22px auto 0"><span>前のゲートに合格していなければ、次は実行できません。ゲートをやり直すと、それ以降の合格も取り消されます。</span></p>
+</section>
+
+<section class="band" id="small"><h2>小さな変更は、軽量版で進める</h2>
+<p><span>進め方ごとにskillを分けています。どちらを使うかは、依頼の内容から決まります。ゲートは共通で、違うのは、設計書の量と、作業を誰が行うかです。軽量版の判定は<code class="src">small.go</code>にあります。</span></p>
+<div class="lanes">
+<div class="human all"><b>依頼</b></div>
+<div class="step fillhead"><b>通常版</b><code>implement-api</code><p>新しいAPIを作る。認可、トランザクション、状態の遷移を変える。外部サービスやイベントを増やす。互換性を壊す</p></div>
+<div class="step fillhead"><b>軽量版</b><code>small-change</code><p>左のどれにも当てはまらない。既存のAPIに項目を足す、上限を変える、不具合を直すなど</p></div>
+<div class="gate all"><span class="no">G0</span><span><b>事前チェック</b>軽量版は<code>-small</code>を付けて実行する</span></div>
+<div class="step ag"><b>調査</b><span class="who">code-scout（Haiku）</span><p>参考になる既存コードを探す</p></div>
+<div class="step"><b>調査</b><span class="who">進行役</span><p>変えるコードと、そのテストだけを読む</p></div>
+<div class="step"><b>設計</b><span class="who">進行役</span><p>設計書は9つの節。ITのケース表</p></div>
+<div class="step"><b>設計</b><span class="who">進行役</span><p>設計書は5つの節。ITのケース表は1〜2件</p></div>
+<div class="gate all"><span class="no">G1</span><span><b>設計</b>軽量版は、使える条件を満たすかも確かめる</span></div>
+<div class="human all"><b>設計の承認</b></div>
+<div class="step ag"><b>テスト</b><span class="who">unit-tester、integration-tester（Sonnet）</span><p>UT、ITの順に、別々の担当が書く</p></div>
+<div class="step"><b>テスト</b><span class="who">進行役</span><p>UTとITをまとめて書く</p></div>
+<div class="gate all"><span class="no">G2</span><span><b>Red</b>未実装のために失敗するか</span></div>
+<div class="step ag"><b>実装</b><span class="who">api-implementer（Sonnet）</span><p>テストを変えずに通す</p></div>
+<div class="step"><b>実装</b><span class="who">進行役</span><p>テストを変えずに通す</p></div>
+<div class="gate all"><span class="no">G3</span><span><b>Green</b>軽量版は、本体の変更が100行以内かも確かめる</span></div>
+<div class="step ag"><b>レビュー</b><span class="who">code-reviewer</span><p>5つの観点。設計書との一致、設計書の主張の裏付け、ルール、テスト、責務の分け方</p></div>
+<div class="step ag"><b>レビュー</b><span class="who">code-reviewer</span><p>3つの観点。設計書との一致、ルール、テスト</p></div>
+<div class="gate all"><span class="no">G4</span><span><b>レビュー</b>重大な指摘がないか</span></div>
+<div class="step all end"><b>報告</b><span class="who">進行役</span><p>コミットとPRは、頼まれたときだけ行う。PRの前にG5を実行する</p></div>
+</div>
+<ul class="lkey"><li><i></i>進行役が行う</li><li><i class="ag"></i>別のエージェント（サブエージェント）に任せる</li></ul>
+<div class="switch"><b>軽量版から通常版への切り替え</b><p>G1で条件から外れたとき、またはG3で本体が100行を超えたときに、利用者に伝えて切り替えます。設計書に節を足し、G0からやり直して承認を取り直します。書いたテストと本体は、そのまま使えます。</p></div>
 </section>
 
 <section class="band" id="hook"><h2>hookは、ゲートを通らない操作に気づかせる</h2>
