@@ -47,7 +47,7 @@ func setSpec(t *testing.T, root, body string) {
 
 func TestGroovyUnitTestsWithSeparateIntegrationTests(t *testing.T) {
 	root := newSeparateProject(t)
-	setDesign(t, root, "| IT-01 | ある |")
+	setITCases(t, root, casesYAML(1))
 	start(t, root)
 
 	write(t, root, "src/test/groovy/com/example/NewSpec.groovy", "class NewSpec {}")
@@ -61,7 +61,7 @@ func TestGroovyUnitTestsWithSeparateIntegrationTests(t *testing.T) {
 	setSpec(t, root, "")
 	expect(t, root, "g3", exitFail, "[NG] g3: integrationTest")
 	setIT(t, root, "")
-	expect(t, root, "g3", exitPass, "設計書の結合テスト 1件")
+	expect(t, root, "g3", exitPass, "ケース表の結合テスト 1件")
 
 	write(t, root, "src/integrationTest/java/com/example/ApiIT.java", "class ApiIT { int x; }")
 	expect(t, root, "g3", exitFail, "src/integrationTest/java/com/example/ApiIT.java（変更）")
@@ -72,7 +72,7 @@ func TestSeparateIntegrationTestsMayBeAbsent(t *testing.T) {
 	start(t, root)
 	write(t, root, "src/test/groovy/com/example/NewSpec.groovy", "class NewSpec {}")
 	setSpec(t, root, redFailure)
-	expect(t, root, "g2", exitPass, "設計書の結合テスト 0件")
+	expect(t, root, "g2", exitPass, "ケース表の結合テスト 0件")
 	setSpec(t, root, "")
 	expect(t, root, "g3", exitPass, "")
 }

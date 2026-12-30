@@ -20,17 +20,16 @@ const (
 	authorizationSection = "認可"
 	flowSection          = "処理の流れ"
 	rulesSection         = "適用するルール"
-	integrationSection   = "結合テスト"
 	splitSection         = "MRの分け方"
 	decisionsSection     = "決定事項"
 )
 
 // requiredSections は、承認を得る前に埋まっている必要がある節。決定事項は、承認の後に書く。
 var requiredSections = []string{"目的", apiSection, authorizationSection, flowSection, "エラー", "変更するクラス",
-	rulesSection, "テスト観点", integrationSection, splitSection}
+	rulesSection, "テスト観点", splitSection}
 
 // approvedSections は、承認の後に変えるなら、もう一度承認が必要な節。
-var approvedSections = []string{apiSection, authorizationSection, flowSection, "エラー", integrationSection, splitSection}
+var approvedSections = []string{apiSection, authorizationSection, flowSection, "エラー", splitSection}
 
 // requiredRows は、表の1列目に必要な項目。
 var requiredRows = map[string][]string{
@@ -80,12 +79,12 @@ func designChecks(root, workDir string, config *Config) []Check {
 	if err != nil {
 		return []Check{newCheck("設計書", err)}
 	}
-	_, integrationErr := d.integrationTests()
+	_, casesErr := loadCases(workDir)
 	return []Check{
 		newCheck("必須項目", d.checkRequired()),
-		newCheck("結合テストの表", integrationErr),
 		newCheck("見込みの行数", d.checkEstimate()),
 		newCheck("ルールID", d.checkRuleIDs(root, config)),
+		newCheck("結合テストのケース表", casesErr),
 	}
 }
 
@@ -250,7 +249,10 @@ func approve(root, workDir string, config *Config, state *State) ([]Check, error
 	if decisionsErr != nil {
 		return checks, nil
 	}
-	now := d.approvedHashes()
+	now, err := approvedHashes(workDir, d)
+	if err != nil {
+		return nil, err
+	}
 	record := Check{Name: "承認の記録", Passed: true}
 	if state.ApprovedDesign != nil {
 		changed := diffSnapshot(state.ApprovedDesign, now)
@@ -270,17 +272,29 @@ func checkApproval(workDir string, approved map[string]string) Check {
 	if err != nil {
 		return newCheck(name, err)
 	}
-	return newCheck(name, listError("承認の後に、設計書の次の節が変わっています。元に戻すか、利用者の承認を得て approve を実行してください",
-		diffSnapshot(approved, d.approvedHashes())))
+	now, err := approvedHashes(workDir, d)
+	if err != nil {
+		return newCheck(name, err)
+	}
+	return newCheck(name, listError("承認の後に、設計の次の部分が変わっています。元に戻すか、利用者の承認を得て approve を実行してください",
+		diffSnapshot(approved, now)))
 }
 
-func (d design) approvedHashes() map[string]string {
+func approvedHashes(workDir string, d design) (map[string]string, error) {
+	cases, err := os.ReadFile(filepath.Join(workDir, casesFile))
+	if err != nil {
+		return nil, fmt.Errorf("結合テストのケース表を読めません: %w", err)
+	}
 	hashes := map[string]string{}
-	for _, name := range approvedSections {
-		sum := sha256.Sum256([]byte(strings.TrimSpace(d[name])))
+	record := func(name, text string) {
+		sum := sha256.Sum256([]byte(strings.TrimSpace(text)))
 		hashes[name] = hex.EncodeToString(sum[:])
 	}
-	return hashes
+	for _, name := range approvedSections {
+		record(name, d[name])
+	}
+	record(casesFile, string(cases))
+	return hashes, nil
 }
 
 func withoutCode(text string) string {
