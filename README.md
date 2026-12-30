@@ -90,6 +90,8 @@ Claude Codeで、作りたいものを伝えます。
 - PRを出す前に、次の確認を行う。
 
 ```sh
-(cd skills/implement-api/scripts/gate && gofmt -l . && go vet . && go test .)
+(cd skills/implement-api/scripts/gate && gofmt -l . && go vet . && go test -count=1 .)
 claude plugin validate .
 ```
+
+`-count=1` を省かない。文書を読むテストがあり、文書だけを変えた場合は、前回の結果が使い回されるため。
