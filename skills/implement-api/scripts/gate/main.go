@@ -211,7 +211,13 @@ func execute(project, command, taskID string, opts options, out io.Writer) (int,
 	case state.StoppedAt != "":
 		code = exitStop
 	}
-	if err := appendHistory(workDir, newHistoryEntry(command, started, code, checks)); err != nil {
+	entry := newHistoryEntry(command, started, code, checks)
+	if code == exitFail && index >= gateIndex("g2") && index <= gateIndex("g4") && state.Gates[command].Failures == maxFailures-1 {
+		if err := askForPremise(out, workDir, entry); err != nil {
+			return exitError, err
+		}
+	}
+	if err := appendHistory(workDir, entry); err != nil {
 		return exitError, err
 	}
 	if code == exitStop {
@@ -226,6 +232,15 @@ func runGate(command, root, workDir string, config *Config, state *State, opts o
 	case "g1":
 		return designChecks(root, workDir, config, state)
 	case "g2":
+		if opts.noBehaviorChange {
+			d, err := loadDesign(workDir)
+			if err == nil {
+				err = d.checkNoBehaviorChange()
+			}
+			if err != nil {
+				return []Check{newCheck("動作を変えない変更", err)}
+			}
+		}
 		return redChecks(root, logDir, config, state, opts.noBehaviorChange)
 	case "g3":
 		// 検査の途中で変えられた場合も分かるよう、検査を始める前の内容を記録する。
@@ -256,6 +271,28 @@ func runGate(command, root, workDir string, config *Config, state *State, opts o
 		}
 		return checks
 	}
+}
+
+// askForPremise は、停止する前の最後の実行の前に、同じ考え方での修正の繰り返しを見直させる。
+// 見直した内容の良し悪しは判定できないため、記録は求めず、必要なときに必ず目に入るようにする。
+func askForPremise(out io.Writer, workDir string, now historyEntry) error {
+	entries, err := readHistory(workDir)
+	if err != nil {
+		return err
+	}
+	previous := "記録なし"
+	for _, e := range entries {
+		if e.Command == now.Command && len(e.Failed) > 0 {
+			previous = e.failedNames()
+		}
+	}
+	fmt.Fprintf(out, `%s が%d回続けて不合格です。次に不合格になると停止します。
+前回の不合格: %s
+今回の不合格: %s
+次の修正の前に、これまでの修正が共通して前提にしていたことを1文で書き出してください。
+その前提が誤りなら結果が変わる事実を1つ選び、コードを実行するかログを読んで確かめてから直してください。
+`, now.Command, maxFailures-1, previous, now.failedNames())
+	return nil
 }
 
 // acceptCriteria は、判定の基準の変更を、利用者が認めたものとして受け入れる。
