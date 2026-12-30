@@ -114,13 +114,15 @@ func greenChecks(root, logDir string, config *Config, state *State) []Check {
 	if !compile.Passed {
 		return []Check{compile} // 以降も同じ原因で失敗するだけなので実行しない
 	}
-	checks := []Check{
-		compile,
+	checks := []Check{compile}
+	if state.Small {
+		checks = append(checks, checkSmallSize(root, config, state))
+	}
+	checks = append(checks,
 		newCheck("テストの変更", checkSnapshot(root, config, state.TestSnapshot)),
 		newCheck("無効化されたテスト", findAddedDisabled(root, state.BaseCommit)),
 		runCommand(root, logDir, "lint", config.Commands.Lint),
-		runCommand(root, logDir, "architecture", config.Commands.Architecture),
-	}
+		runCommand(root, logDir, "architecture", config.Commands.Architecture))
 	for _, c := range checks {
 		if !c.Passed {
 			return checks // 時間のかかる全テストの前に差し戻す

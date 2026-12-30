@@ -18,7 +18,7 @@ const (
 	severityLow  = "low"
 )
 
-// reviewAspects は、レビューで必ず確かめる観点。agents/code-reviewer.md の表と揃える。
+// reviewAspects は、通常版のレビューで必ず確かめる観点。agents/code-reviewer.md の表と揃える。
 var reviewAspects = []string{"design", "claims", "rules", "tests", "responsibility"}
 
 // review は、レビューの担当が書く結果。
@@ -80,7 +80,7 @@ func reviewChecks(root, workDir string, config *Config, state *State) []Check {
 	}
 	r, err := loadReview(workDir)
 	if err == nil {
-		err = r.validate(root, config)
+		err = r.validate(root, config, state.procedure().aspects)
 	}
 	if err != nil {
 		return []Check{same, newCheck("レビューの形式", err)}
@@ -121,13 +121,13 @@ func loadReview(workDir string) (*review, error) {
 	return &r, nil
 }
 
-func (r *review) validate(root string, config *Config) error {
+func (r *review) validate(root string, config *Config, required []string) error {
 	known, _, err := knownRuleIDs(root, config)
 	if err != nil {
 		return err
 	}
 	aspects := map[string]bool{}
-	for _, a := range reviewAspects {
+	for _, a := range required {
 		aspects[a] = true
 	}
 
@@ -139,7 +139,7 @@ func (r *review) validate(root string, config *Config) error {
 		}
 		checked[c.Aspect] = strings.TrimSpace(c.Basis) != ""
 	}
-	for _, a := range reviewAspects {
+	for _, a := range required {
 		if !checked[a] {
 			problems = append(problems, "checked: "+a+" で確かめた内容がありません")
 		}
