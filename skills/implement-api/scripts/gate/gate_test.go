@@ -31,7 +31,7 @@ cp jacoco-fixture.xml build/jacoco.xml
 func jacoco(missed, covered string) string {
 	return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">
-<report name="x"><package name="p"><counter type="LINE" missed="99" covered="0"/></package>
+<report name="x"><package name="p"><sourcefile name="A.java"/><counter type="LINE" missed="99" covered="0"/></package>
 <counter type="INSTRUCTION" missed="50" covered="50"/>
 <counter type="LINE" missed="` + missed + `" covered="` + covered + `"/></report>`
 }

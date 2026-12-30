@@ -109,7 +109,7 @@ func archUnitTests(root string, config *Config) ([]string, error) {
 }
 
 // greenChecks（G3）は、G2で固定したテストに、規約を守った実装で合格することを検証する。
-func greenChecks(root, logDir string, config *Config, state *State) []Check {
+func greenChecks(root, logDir, tree string, config *Config, state *State) []Check {
 	compile := runCommand(root, logDir, "compile", config.Commands.Compile)
 	if !compile.Passed {
 		return []Check{compile} // 以降も同じ原因で失敗するだけなので実行しない
@@ -117,6 +117,9 @@ func greenChecks(root, logDir string, config *Config, state *State) []Check {
 	checks := []Check{compile}
 	if state.Small {
 		checks = append(checks, checkSmallSize(root, config, state))
+	}
+	if state.NoBehaviorChange {
+		checks = append(checks, checkBaseline(root, logDir, tree, config, state))
 	}
 	checks = append(checks,
 		newCheck("テストの変更", checkSnapshot(root, config, state.TestSnapshot)),

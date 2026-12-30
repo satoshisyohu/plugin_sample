@@ -235,13 +235,20 @@ func runGate(command, root, workDir string, config *Config, state *State, opts o
 		if opts.noBehaviorChange {
 			d, err := loadDesign(workDir)
 			if err == nil {
-				err = d.checkNoBehaviorChange()
+				err = errors.Join(d.checkNoBehaviorChange(), removeOldReport(filepath.Join(root, config.Coverage.Report)))
 			}
 			if err != nil {
 				return []Check{newCheck("動作を変えない変更", err)}
 			}
+			checks := redChecks(root, logDir, config, state, true)
+			if allPassed(checks) {
+				state.NoBehaviorChange = true
+				checks = append(checks, recordBaseline(root, logDir, config, d, state))
+			}
+			return checks
 		}
-		return redChecks(root, logDir, config, state, opts.noBehaviorChange)
+		state.NoBehaviorChange = false
+		return redChecks(root, logDir, config, state, false)
 	case "g3":
 		// 検査の途中で変えられた場合も分かるよう、検査を始める前の内容を記録する。
 		tree, err := recordTree(root)
@@ -251,7 +258,7 @@ func runGate(command, root, workDir string, config *Config, state *State, opts o
 		if err := removeReview(workDir); err != nil {
 			return []Check{newCheck("前回のレビューの削除", err)}
 		}
-		checks := greenChecks(root, logDir, config, state)
+		checks := greenChecks(root, logDir, tree, config, state)
 		if allPassed(checks) {
 			state.VerifiedTree = tree
 			if err := prepareReview(root, workDir, tree, config, state); err != nil {
