@@ -19,13 +19,14 @@ const (
 	apiSection           = "API"
 	authorizationSection = "認可"
 	flowSection          = "処理の流れ"
+	classesSection       = "変更するクラス"
 	rulesSection         = "適用するルール"
 	splitSection         = "MRの分け方"
 	decisionsSection     = "決定事項"
 )
 
 // requiredSections は、承認を得る前に埋まっている必要がある節。決定事項は、承認の後に書く。
-var requiredSections = []string{"目的", causeSection, apiSection, authorizationSection, flowSection, "エラー", "変更するクラス",
+var requiredSections = []string{"目的", causeSection, apiSection, authorizationSection, flowSection, "エラー", classesSection,
 	rulesSection, "テスト観点", splitSection}
 
 // approvedSections は、承認の後に変えるなら、もう一度承認が必要な節。
@@ -264,6 +265,11 @@ func approve(root, workDir string, config *Config, state *State) ([]Check, error
 		}
 	}
 	state.ApprovedDesign = now
+	state.Untested = ""
+	if m := untestedReason.FindStringSubmatch(d[decisionsSection]); m != nil {
+		state.Untested = m[1]
+		record.Detail = strings.TrimSpace(record.Detail + "\nテストなしで変える理由: " + m[1])
+	}
 	return append(checks, record), nil
 }
 

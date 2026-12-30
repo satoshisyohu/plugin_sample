@@ -26,12 +26,16 @@ type State struct {
 	StoppedAt  string `json:"stoppedAt,omitempty"`
 	// RedConfirmed は、新しいテストが未実装のために失敗することを確認済みかどうか。
 	// 実装後に足したテストは最初から成功するため、確認は1タスクにつき1回だけとする。
-	RedConfirmed   bool                 `json:"redConfirmed"`
-	TestSnapshot   map[string]string    `json:"testSnapshot,omitempty"`   // G2に合格したときのテストのハッシュ
-	Criteria       map[string]string    `json:"criteria,omitempty"`       // G0に初めて合格したときの、判定の基準のハッシュ
-	ApprovedDesign map[string]string    `json:"approvedDesign,omitempty"` // 利用者が承認した設計書の、節ごとのハッシュ
-	VerifiedTree   string               `json:"verifiedTree,omitempty"`   // G3に合格したときの内容（gitのツリー）
-	Gates          map[string]GateState `json:"gates"`
+	RedConfirmed   bool              `json:"redConfirmed"`
+	TestSnapshot   map[string]string `json:"testSnapshot,omitempty"`   // G2に合格したときのテストのハッシュ
+	Criteria       map[string]string `json:"criteria,omitempty"`       // G0に初めて合格したときの、判定の基準のハッシュ
+	ApprovedDesign map[string]string `json:"approvedDesign,omitempty"` // 利用者が承認した設計書の、節ごとのハッシュ
+	VerifiedTree   string            `json:"verifiedTree,omitempty"`   // G3に合格したときの内容（gitのツリー）
+	// NoBehaviorChange は、最後のG2が、動作を変えない変更として判定したかどうか。
+	NoBehaviorChange bool `json:"noBehaviorChange,omitempty"`
+	// Untested は、変更前のテストが実行していない行を、テストなしで変えると利用者が決めた理由。
+	Untested string               `json:"untested,omitempty"`
+	Gates    map[string]GateState `json:"gates"`
 }
 
 type GateState struct {
