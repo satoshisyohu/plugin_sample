@@ -30,7 +30,7 @@ p{margin:0}code{font:13px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywher
 .main>*::after,.solo>*::after{content:"";position:absolute;left:34px;top:100%;width:2px;height:var(--gap);background:var(--ink)}
 .last>*::after{display:none!important}
 .step{border:2px solid var(--ink);padding:12px 16px}
-.step b{font-size:19px;margin-right:10px}.who{font-size:14px;color:var(--soft)}
+.step b{font-size:19px;margin-right:10px}.who{display:inline-block;font-size:14px;color:var(--soft)}
 .step p{font-size:15px;line-height:1.55}.out{display:block;margin-top:4px}
 .human{border:2px solid var(--ink);background:var(--mint);border-radius:40px;padding:10px 24px;font-size:15px;line-height:1.5}.human b{font-size:17px}
 .gate{background:var(--gate);color:var(--gink);padding:12px 16px;display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:center;text-decoration:none}
@@ -106,12 +106,12 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 
 <div class="outer"><div>
 <div class="phase split"><div class="main">
-<div class="step"><b>単体テスト</b><span class="who">unit-tester</span><p>本体の骨組みを作り、UTを書く</p><code class="out">→ 骨組み、UT</code></div>
-<div class="step"><b>結合テスト</b><span class="who">integration-tester</span><p>骨組みができてからITを書く。設計書で「対象外」なら呼ばない</p><code class="out">→ IT</code></div>
+<div class="step"><b>単体テスト</b><span class="who">unit-tester（Sonnet）</span><p>本体の骨組みを作り、UTを書く</p><code class="out">→ 骨組み、UT</code></div>
+<div class="step"><b>結合テスト</b><span class="who">integration-tester（Sonnet）</span><p>骨組みができてからITを書く。設計書で「対象外」なら呼ばない</p><code class="out">→ IT</code></div>
 <a class="gate" href="#g2"><span class="no">G2</span><span><b>Red</b>UTとITがそろってから1回実行。未実装のために失敗するか。合格するとテストを固定</span></a>
 </div><div class="loop"><i></i><span>書いた<br>担当へ</span></div></div>
 <div class="phase"><div class="main last2">
-<div class="step"><b>実装</b><span class="who">api-implementer</span><p>テストを変えずに、本体を書いて通す</p><code class="out">→ src/main</code></div>
+<div class="step"><b>実装</b><span class="who">api-implementer（Sonnet）</span><p>テストを変えずに、本体を書いて通す</p><code class="out">→ src/main</code></div>
 <a class="gate" href="#g3"><span class="no">G3</span><span><b>Green</b>規約、全テスト、カバレッジ</span></a>
 </div><div class="loop"><span><span class="phrase">本体の</span><span class="phrase">問題</span></span></div></div>
 </div><div class="loop"><span><span class="phrase">テスト</span><span class="phrase">の問題</span><br>G2から<br>やり直し</span></div></div>
