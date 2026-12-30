@@ -264,8 +264,7 @@ func approve(root, workDir string, config *Config, state *State) ([]Check, error
 			state.cancelAfter("g1") // 古い設計での合格は使えない
 		}
 	}
-	state.ApprovedDesign = now
-	state.Untested = ""
+	state.ApprovedDesign, state.Unapproved, state.Untested = now, false, ""
 	if m := untestedReason.FindStringSubmatch(d[decisionsSection]); m != nil {
 		state.Untested = m[1]
 		record.Detail = strings.TrimSpace(record.Detail + "\nテストなしで変える理由: " + m[1])
@@ -284,8 +283,11 @@ func checkApproval(workDir string, state *State) Check {
 	if err != nil {
 		return newCheck(name, err)
 	}
-	return newCheck(name, listError("承認の後に、設計の次の部分が変わっています。元に戻すか、利用者の承認を得て approve を実行してください",
-		diffSnapshot(state.ApprovedDesign, now)))
+	message := "承認の後に、設計の次の部分が変わっています。元に戻すか、利用者の承認を得て approve を実行してください"
+	if state.Unapproved {
+		message = "G1の後に、設計の次の部分が変わっています。元に戻すか、G1からやり直してください"
+	}
+	return newCheck(name, listError(message, diffSnapshot(state.ApprovedDesign, now)))
 }
 
 func approvedHashes(workDir string, d design, state *State) (map[string]string, error) {

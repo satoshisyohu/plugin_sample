@@ -30,7 +30,9 @@ type State struct {
 	TestSnapshot   map[string]string `json:"testSnapshot,omitempty"`   // G2に合格したときのテストのハッシュ
 	Criteria       map[string]string `json:"criteria,omitempty"`       // G0に初めて合格したときの、判定の基準のハッシュ
 	ApprovedDesign map[string]string `json:"approvedDesign,omitempty"` // 利用者が承認した設計書の、節ごとのハッシュ
-	VerifiedTree   string            `json:"verifiedTree,omitempty"`   // G3に合格したときの内容（gitのツリー）
+	// Unapproved は、ApprovedDesign が、利用者の承認ではなく、承認を待たない設定によって記録されたかどうか。
+	Unapproved   bool   `json:"unapproved,omitempty"`
+	VerifiedTree string `json:"verifiedTree,omitempty"` // G3に合格したときの内容（gitのツリー）
 	// NoBehaviorChange は、最後のG2が、動作を変えない変更として判定したかどうか。
 	NoBehaviorChange bool `json:"noBehaviorChange,omitempty"`
 	// Untested は、変更前のテストが実行していない行を、テストなしで変えると利用者が決めた理由。

@@ -52,10 +52,31 @@ func (s *State) setSmall(small bool) error {
 		return fmt.Errorf("通常版で承認した作業は、軽量版に変えられません")
 	}
 	if small != s.Small {
-		s.ApprovedDesign = nil
+		s.ApprovedDesign, s.Unapproved = nil, false
 	}
 	s.Small = small
 	return nil
+}
+
+// recordUnapproved は、承認を待たない設定のときに、G1に合格した設計を、作業の途中で変わらないよう記録する。
+// 利用者が承認した内容のままなら、承認の記録を残す。
+func recordUnapproved(workDir string, state *State) Check {
+	const name = "承認なしの設計"
+	d, err := loadDesign(workDir)
+	if err != nil {
+		return newCheck(name, err)
+	}
+	now, err := approvedHashes(workDir, d, state)
+	if err != nil {
+		return newCheck(name, err)
+	}
+	if state.ApprovedDesign == nil || len(diffSnapshot(state.ApprovedDesign, now)) > 0 {
+		state.ApprovedDesign, state.Unapproved, state.Untested = now, true, ""
+	}
+	if !state.Unapproved {
+		return Check{Name: name, Passed: true, Detail: "承認された設計から変わっていません"}
+	}
+	return Check{Name: name, Passed: true, Detail: "承認を待たない設定のため、G2に進めます。設計の要点は、最後の報告で利用者に見せてください"}
 }
 
 // checkSmallConditions は、軽量版の条件に当てはまらない変更を見つける。

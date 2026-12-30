@@ -83,6 +83,75 @@ func TestSmallChange(t *testing.T) {
 	expect(t, root, "g5", exitPass, "")
 }
 
+// 承認を待たない設定では、G1に合格すればG2に進める。承認していないことは、G5まで残す。
+func TestSmallChangeWithoutApproval(t *testing.T) {
+	root := newProject(t)
+	setApproval(t, root, "after")
+	write(t, root, designFile, smallDesign)
+	smallGate(t, root, exitPass, "")
+	expect(t, root, "g1", exitPass, "承認を待たない設定のため、G2に進めます")
+	addFailingTest(t, root)
+	expect(t, root, "g2", exitPass, "")
+	setResult(t, root, "NewTest", "")
+
+	write(t, root, designFile, strings.Replace(smallDesign, "応答に appliedAt を加える", "応答に updatedAt を加える", 1))
+	expect(t, root, "g3", exitFail, "G1からやり直してください:\n- 変更内容")
+	expect(t, root, "g1", exitPass, "G2に進めます")
+	expect(t, root, "g3", exitError, "g2 に合格していない")
+	expect(t, root, "g2", exitPass, "")
+	write(t, root, "src/main/java/A.java", "class A { int b; }")
+	expect(t, root, "g3", exitPass, "")
+	if code, out := gate(root, "-skip", "確認のため", "g4", "T-1"); code != exitPass {
+		t.Fatal(out)
+	}
+	commit(t, root)
+	expect(t, root, "g5", exitPass, "利用者は、設計を実装の前に承認していません")
+
+	// 後から承認されたら、承認していないという表示を消す。
+	expect(t, root, "approve", exitPass, "前回の承認からの変更: なし")
+	expect(t, root, "g1", exitPass, "承認された設計から変わっていません")
+}
+
+func TestApprovalIsStillNeeded(t *testing.T) {
+	t.Run("設定がない", func(t *testing.T) {
+		root := newProject(t)
+		write(t, root, designFile, smallDesign)
+		smallGate(t, root, exitPass, "")
+		expect(t, root, "g1", exitPass, "")
+		expect(t, root, "g2", exitError, "設計がまだ承認されていません")
+	})
+	t.Run("通常版", func(t *testing.T) {
+		root := newProject(t)
+		setApproval(t, root, "after")
+		expect(t, root, "g0", exitPass, "")
+		expect(t, root, "g1", exitPass, "")
+		expect(t, root, "g2", exitError, "設計がまだ承認されていません")
+	})
+	t.Run("軽量版から通常版に切り替えた", func(t *testing.T) {
+		root := newProject(t)
+		setApproval(t, root, "after")
+		write(t, root, designFile, smallDesign)
+		smallGate(t, root, exitPass, "")
+		expect(t, root, "g1", exitPass, "G2に進めます")
+		expect(t, root, "g0", exitPass, "")
+		write(t, root, designFile, validDesign)
+		expect(t, root, "g1", exitPass, "")
+		expect(t, root, "g2", exitError, "設計がまだ承認されていません")
+	})
+	t.Run("設定の値の誤り", func(t *testing.T) {
+		root := newProject(t)
+		setApproval(t, root, "never")
+		smallGate(t, root, exitFail, "smallChangeApproval には before か after")
+	})
+}
+
+func setApproval(t *testing.T, root, value string) {
+	t.Helper()
+	write(t, root, configPath, strings.Replace(validConfig, `"testResults"`, `"smallChangeApproval": "`+value+`", "testResults"`, 1))
+	commit(t, root)
+	gitRun(t, root, "branch", "-f", "base")
+}
+
 func TestGrownChangeMovesToFullProcedure(t *testing.T) {
 	root := startSmall(t)
 	write(t, root, "src/main/java/A.java", strings.Repeat("x\n", maxSmallLines))

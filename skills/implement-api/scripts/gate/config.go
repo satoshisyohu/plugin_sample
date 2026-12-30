@@ -47,7 +47,14 @@ type Config struct {
 		// CommitPattern は、Conventional Commits以外の決まりがあるリポジトリだけが指定する、見出しの正規表現。
 		CommitPattern string `json:"commitPattern"`
 	} `json:"mergeRequest"`
+	// SmallChangeApproval は、軽量版で設計の承認を待つかどうか。省略すると before（待つ）。
+	SmallChangeApproval string `json:"smallChangeApproval"`
 }
+
+const (
+	approvalBefore = "before" // 承認を得てからテストと実装に進む
+	approvalAfter  = "after"  // 承認を待たずに進め、結果をまとめて利用者に見せる
+)
 
 func loadConfig(root string) (*Config, error) {
 	f, err := os.Open(filepath.Join(root, configPath))
@@ -141,6 +148,9 @@ func (c *Config) validate() error {
 	// "-" で始まる値は、gitのオプションとして解釈されてしまう。
 	if t := c.MergeRequest.Target; strings.TrimSpace(t) == "" || strings.HasPrefix(t, "-") {
 		errs = append(errs, fmt.Errorf("mergeRequest.target にマージ先のブランチを指定してください: %q", t))
+	}
+	if a := c.SmallChangeApproval; a != "" && a != approvalBefore && a != approvalAfter {
+		errs = append(errs, fmt.Errorf("smallChangeApproval には %s か %s を指定してください: %q", approvalBefore, approvalAfter, a))
 	}
 	if _, err := regexp.Compile(c.MergeRequest.CommitPattern); err != nil {
 		errs = append(errs, fmt.Errorf("mergeRequest.commitPattern を正規表現として読めません: %w", err))

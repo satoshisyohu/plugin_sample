@@ -120,8 +120,8 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <a class="gate" href="#g2"><span class="no">G2</span><span><b>Red</b>UTとITがそろってから1回実行。未実装のために失敗するか。合格するとテストを固定</span></a>
 </div><div class="loop"><i></i><span>書いた<br>担当へ</span></div></div>
 <div class="phase"><div class="main last2">
-<div class="step"><b>実装</b><span class="who">api-implementer（Sonnet）</span><p>テストを変えずに、本体を書いて通す</p><code class="out">→ src/main</code></div>
-<a class="gate" href="#g3"><span class="no">G3</span><span><b>Green</b>規約、全テスト、カバレッジ</span></a>
+<div class="step"><b>実装</b><span class="who">api-implementer（Sonnet）</span><p>テストを変えずに、本体を書いて通す（Green）。続けて、重複や分かりにくい箇所を整理する（Refactor）</p><code class="out">→ src/main</code></div>
+<a class="gate" href="#g3"><span class="no">G3</span><span><b>Green</b>整理まで終えた本体で、規約、全テスト、カバレッジを確かめる</span></a>
 </div><div class="loop"><span><span class="phrase">本体の</span><span class="phrase">問題</span></span></div></div>
 </div><div class="loop"><span><span class="phrase">テスト</span><span class="phrase">の問題</span><br>G2から<br>やり直し</span></div></div>
 
@@ -171,6 +171,12 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <p style="margin:22px auto 0"><span>前のゲートに合格していなければ、次は実行できません。ゲートをやり直すと、それ以降の合格も取り消されます。</span></p>
 </section>
 
+<section class="band" id="tdd"><h2>リファクタリングは、実装の続きで行う</h2>
+<p><span>テスト駆動開発のRed、Green、Refactorを、次の順に当てはめています。Refactorだけのゲートはありません。「読みやすくなったか」は、機械で判定できないためです。</span></p>
+<ol class="seq"><li><b>Red</b>テストをまとめて先に書く</li><li class="fill"><b>G2</b>未実装のために失敗する。合格すると、テストを固定する</li><li><b>Green</b>テストを通す本体を書く</li><li><b>Refactor</b>同じ担当が、テストを変えずに整理する</li><li class="fill"><b>G3</b>整理で動作が変わっていないことを、全テストで確かめる</li><li><b>レビュー</b>通常版では、責務の誤り、使われないコード、不要な抽象化も見る</li></ol>
+<div class="switch" style="margin-top:26px"><b>報告の後で、直しを頼まれたとき</b><p>動作が変わらない整理なら、固定したテストのまま本体を直し、G3からやり直します。動作が変わるなら、設計書を直してG1からやり直し、承認が必要なら取り直します。</p></div>
+</section>
+
 <section class="band" id="small"><h2>小さな変更は、軽量版で進める</h2>
 <p><span>進め方ごとにskillを分けています。どちらを使うかは、依頼の内容から決まります。ゲートは共通で、違うのは、設計書の量と、作業を誰が行うかです。軽量版の判定は<code class="src">small.go</code>にあります。</span></p>
 <div class="lanes">
@@ -183,12 +189,12 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <div class="step"><b>設計</b><span class="who">進行役</span><p>設計書は10の節。ITのケース表</p></div>
 <div class="step"><b>設計</b><span class="who">進行役</span><p>設計書は6つの節。ITのケース表は1〜2件</p></div>
 <div class="gate all"><span class="no">G1</span><span><b>設計</b>軽量版は、使える条件を満たすかも確かめる</span></div>
-<div class="human all"><b>設計の承認</b></div>
+<div class="human all"><b>設計の承認</b><p>軽量版は、設定ファイルの<code>smallChangeApproval</code>を<code>after</code>にすると、待たずに進む。承認していないことは記録に残り、G5でも表示する</p></div>
 <div class="step ag"><b>テスト</b><span class="who">unit-tester、integration-tester（Sonnet）</span><p>UT、ITの順に、別々の担当が書く</p></div>
 <div class="step"><b>テスト</b><span class="who">進行役</span><p>UTとITをまとめて書く</p></div>
 <div class="gate all"><span class="no">G2</span><span><b>Red</b>未実装のために失敗するか</span></div>
-<div class="step ag"><b>実装</b><span class="who">api-implementer（Sonnet）</span><p>テストを変えずに通す</p></div>
-<div class="step"><b>実装</b><span class="who">進行役</span><p>テストを変えずに通す</p></div>
+<div class="step ag"><b>実装</b><span class="who">api-implementer（Sonnet）</span><p>テストを変えずに通し、コードを整理する</p></div>
+<div class="step"><b>実装</b><span class="who">進行役</span><p>テストを変えずに通し、コードを整理する</p></div>
 <div class="gate all"><span class="no">G3</span><span><b>Green</b>軽量版は、本体の変更が100行以内かも確かめる</span></div>
 <div class="step ag"><b>レビュー</b><span class="who">code-reviewer</span><p>5つの観点。設計書との一致、設計書の主張の裏付け、ルール、テスト、責務の分け方</p></div>
 <div class="step ag"><b>レビュー</b><span class="who">code-reviewer</span><p>3つの観点。設計書との一致、ルール、テスト</p></div>
