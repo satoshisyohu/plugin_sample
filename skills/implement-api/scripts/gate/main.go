@@ -230,7 +230,11 @@ func runGate(command, root, workDir string, config *Config, state *State, opts o
 	logDir := filepath.Join(workDir, "gates")
 	switch command {
 	case "g1":
-		return designChecks(root, workDir, config, state)
+		checks := designChecks(root, workDir, config, state)
+		if allPassed(checks) && state.Small && config.SmallChangeApproval == approvalAfter {
+			checks = append(checks, recordUnapproved(workDir, state))
+		}
+		return checks
 	case "g2":
 		if opts.noBehaviorChange {
 			d, err := loadDesign(workDir)
@@ -275,6 +279,9 @@ func runGate(command, root, workDir string, config *Config, state *State, opts o
 		checks := mergeRequestChecks(root, config, state, opts.target)
 		if reason := state.Gates["g4"].Skipped; reason != "" {
 			checks = append(checks, skippedReview(reason)) // PRを見る人に伝えられるよう、最後にもう一度出す
+		}
+		if state.Unapproved {
+			checks = append(checks, Check{Name: "承認なしの設計", Passed: true, Detail: "利用者は、設計を実装の前に承認していません。MRの本文に書いてください"})
 		}
 		return checks
 	}
