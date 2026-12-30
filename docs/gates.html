@@ -137,7 +137,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <ol class="seq"><li><b>設定と規約</b>設定ファイルが正しく、共有できる。規約の文書が空でない<code class="src">checks.go</code></li><li><b>検証の手段</b>ArchUnitのテストがある<code class="src">checks.go</code></li><li><b>作業の土台</b>マージ先と起点のコミットがある。マージ先とは別の、作業用のブランチにいる。<code>.work/</code>がgitの対象外<code class="src">checks.go</code></li><li><b>基準の記録</b>設定ファイル、ArchUnitのテスト、静的解析の設定などのハッシュを記録する<code class="src">integrity.go</code></li></ol>
 <p class="back"><b>戻り先</b>：利用者。推測で補わない</p></div>
 <div class="g" id="g1"><div><span class="no">G1</span><h3>設計</h3></div>
-<ol class="seq"><li class="wide"><b>必須項目</b><ul><li>API、認可、エラーなど9の節に内容がある</li><li>既存の呼び出し元への影響や、操作できるデータの範囲が書かれている</li><li>外部サービスの失敗、イベントの消失、ファイルの扱いが書かれている。当てはまらなければ「なし」と書く</li><li>ひな形の記入欄が残っていない。「規約との食い違い」の欄も、なければ「なし」と書く</li></ul><code class="src">design.go</code></li><li><b>結合テストのケース表</b>事前の状態、リクエスト、レスポンス、ロジック、CRUDがすべて書かれている。ITを書かないなら、その理由がある<code class="src">cases.go</code></li><li><b>見込みの行数</b>上限を超えるなら、PRを分けるか「上限超過: 理由」を書く<code class="src">design.go</code></li><li><b>ルールID</b>共通ルールか、リポジトリの規約に実在する<code class="src">design.go</code></li></ol>
+<ol class="seq"><li class="wide"><b>必須項目</b><ul><li>API、認可、エラーなど9の節に内容がある</li><li>既存の呼び出し元への影響や、操作できるデータの範囲が書かれている</li><li>外部サービスの失敗、イベントの消失、ファイルの扱いが書かれている。当てはまらなければ「なし」と書く</li><li>ひな形の記入欄が残っていない。「規約との食い違い」の欄も、なければ「なし」と書く</li></ul><code class="src">design.go</code></li><li><b>結合テストのケース表</b>事前の状態、リクエスト、レスポンス、ロジック、CRUDがすべて書かれている。ITを書かないなら、その理由がある<code class="src">cases.go</code></li><li><b>結合テストの漏れ</b>設計書のエラーと、使うテーブルの操作のすべてに、ケースがある。確認用のページ<code>it-cases.html</code>も作る<code class="src">coverage.go</code></li><li><b>見込みの行数</b>上限を超えるなら、PRを分けるか「上限超過: 理由」を書く<code class="src">design.go</code></li><li><b>ルールID</b>共通ルールか、リポジトリの規約に実在する<code class="src">design.go</code></li></ol>
 <p class="back"><b>戻り先</b>：進行役。設計書を直す</p></div>
 <div class="g" id="approve"><div><span class="no">承認</span><h3>approve</h3></div>
 <ol class="seq"><li><b>利用者への確認</b>実行の前に、hookが利用者に確認する<code class="src">hook.go</code></li><li><b>設計書の再確認</b>G1と同じ検査をもう一度行う<code class="src">design.go</code></li><li><b>決定事項</b>利用者が決めたことが書かれている<code class="src">design.go</code></li><li><b>承認の記録</b>API、認可、処理の流れ、エラー、MRの分け方と、結合テストのケース表のハッシュを記録する<code class="src">design.go</code></li></ol>
@@ -189,7 +189,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <tr><td><code>rules.integrationTest</code></td><td>ITの規約。省略するとUTの規約を読む</td></tr>
 <tr><td><code>commands.integrationTest</code><br><code>integrationTestResults</code></td><td>ITの実行コマンドと、結果の場所。片方だけは書けない</td></tr>
 </tbody></table></div>
-<div><h2>ITは、ケース表と名前で照合する</h2><p>ケース表<code>it-cases.yaml</code>は、設計のときに作り、利用者が承認します。書き忘れ、スキップ、表にないITを、G2とG3が検出します。</p>
+<div><h2>ITは、ケース表と名前で照合する</h2><p>ケース表<code>it-cases.yaml</code>は、設計のときに作り、利用者が<code>it-cases.html</code>で確かめて承認します。書き忘れ、スキップ、表にないITを、G2とG3が検出します。</p>
 <ol class="seq col"><li><b>ケース表</b><code>id: IT-01、response: 200</code></li><li><b>テストのメソッド名か表示名</b>task-idとIDを含める<code>get_application_IT01_登録済みの申込みを取得できる</code></li><li class="fill"><b>ゲートの判定</b>IT-01に対応するテストが実行されたか</li></ol></div>
 <div><h2>PRを分けるときは積み重ねる</h2><p>1本のPRが1つのtask-idです。設計書もPRごとに作り、すべてのゲートを通します。</p>
 <ol class="seq col"><li><b>main</b></li><li><b>PR 1</b>マージ先はmain</li><li><b>PR 2</b>マージ先はPR 1のブランチ。複数のAPIにまたがるITは、流れがそろう最後のPRに入れる</li></ol></div>
@@ -204,7 +204,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <tr><td><b>integration-tester</b></td><td>design.md、it-cases.yaml、context.md、ITの選び方、ITの規約、骨組み</td><td>IT</td><td>本体、骨組み、UTを変えない。ケース表にないITを足さない</td></tr>
 <tr><td><b>api-implementer</b></td><td>design.md、context.md、共通ルール、実装の規約、骨組み、テスト</td><td>本体のコード</td><td>テストを変えない。設計書にない機能を足さない</td></tr>
 <tr><td><b>code-reviewer</b></td><td>design.md、it-cases.yaml、差分（gates/changes.diff）、共通ルール、すべての規約</td><td>review.json</td><td>コードを変えない。好みの違いや、確かめていない推測を指摘しない</td></tr>
-<tr><td><b>ゲートコマンド</b></td><td>設定ファイル、テスト結果、design.md、it-cases.yaml、review.json</td><td>state.json、gates/、history.jsonl</td><td>これらの記録には、ほかの担当は書き込まない</td></tr>
+<tr><td><b>ゲートコマンド</b></td><td>設定ファイル、テスト結果、design.md、it-cases.yaml、review.json</td><td>it-cases.html、state.json、gates/、history.jsonl</td><td>これらの記録には、ほかの担当は書き込まない</td></tr>
 </tbody></table>
 <h2 class="sub">当てはまる場合だけ読む文書</h2>
 <p><span>共通ルール（<code>common-rules.md</code>）の冒頭の表で決まります。設計のときに進行役が読み、unit-tester、api-implementer、code-reviewerにもパスを渡します。integration-testerに渡すのは、ファイル、外部サービス、イベントの文書だけです。</span></p>

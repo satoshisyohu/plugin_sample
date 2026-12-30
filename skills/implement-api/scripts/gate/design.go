@@ -79,13 +79,11 @@ func designChecks(root, workDir string, config *Config) []Check {
 	if err != nil {
 		return []Check{newCheck("設計書", err)}
 	}
-	_, casesErr := loadCases(workDir)
-	return []Check{
+	return append([]Check{
 		newCheck("必須項目", d.checkRequired()),
 		newCheck("見込みの行数", d.checkEstimate()),
 		newCheck("ルールID", d.checkRuleIDs(root, config)),
-		newCheck("結合テストのケース表", casesErr),
-	}
+	}, caseChecks(workDir, d)...)
 }
 
 func (d design) checkRequired() error {

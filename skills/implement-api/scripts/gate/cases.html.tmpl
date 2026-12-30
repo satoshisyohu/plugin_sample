@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Task}} 結合テストのケース表</title>
+<style>
+:root { color-scheme: light dark; --line: light-dark(#d0d4da, #444a52); --head: light-dark(#f1f3f6, #262b31); --bad: light-dark(#b3261e, #ff8a80); --sub: light-dark(#5a6270, #a5adb8) }
+body { font: 14px/1.7 system-ui, sans-serif; margin: 24px auto; padding: 0 16px; max-width: 1400px; background: light-dark(#fff, #16191d); color: light-dark(#1b1f24, #e6e9ed) }
+h1 { font-size: 20px } h2 { font-size: 16px; margin-top: 32px }
+.scroll { overflow-x: auto }
+table { border-collapse: collapse; width: 100% }
+.cases { min-width: 1100px }
+th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere }
+th { background: var(--head) }
+.id { white-space: nowrap; font-weight: 600 }
+.bad { color: var(--bad); font-weight: 600 }
+.note { color: var(--sub) }
+</style>
+</head>
+<body>
+<h1>{{.Task}} 結合テストのケース表</h1>
+<p class="note">it-cases.yaml から作ったページです。直す場合は、it-cases.yaml を編集してください。</p>
+{{with .Table.NotApplicable}}<p><b>結合テストは対象外</b>：{{.}}</p>{{end}}
+{{if .Table.Cases}}
+<h2>ケース（{{len .Table.Cases}}件）</h2>
+<div class="scroll"><table class="cases">
+<tr><th>ID</th><th>ケース</th><th>事前の状態</th><th>リクエスト</th><th>レスポンス</th><th>ロジック</th><th>CRUD</th></tr>
+{{range .Table.Cases}}<tr><td class="id">{{.ID}}</td><td>{{.Name}}</td><td>{{.Given}}</td><td>{{.Request}}</td><td>{{.Response}}</td><td>{{.Logic}}</td><td>{{.CRUD}}</td></tr>
+{{end}}</table></div>
+{{end}}
+{{define "ids"}}{{if .Missing}}<span class="bad">ケースなし</span>{{else}}{{range .IDs}}{{.}} {{end}}{{if .Omitted}}<span class="note">省略（下記）</span>{{end}}{{end}}{{end}}
+{{if .Errors}}
+<h2>エラーごとのケース</h2>
+<div class="scroll"><table>
+<tr><th>条件（設計書）</th><th>レスポンス</th><th>ケース</th></tr>
+{{range .Errors}}<tr><td>{{.Label}}</td><td>{{.Kind}}</td><td>{{template "ids" .}}</td></tr>
+{{end}}</table></div>
+{{end}}
+{{if .CRUD}}
+<h2>テーブルの操作ごとのケース</h2>
+<div class="scroll"><table>
+<tr><th>テーブル</th><th>操作</th><th>ケース</th></tr>
+{{range .CRUD}}<tr><td>{{.Label}}</td><td>{{.Kind}}</td><td>{{template "ids" .}}</td></tr>
+{{end}}</table></div>
+{{end}}
+{{if .Table.Omitted}}
+<h2>結合テストにしない動作</h2>
+<div class="scroll"><table>
+<tr><th>動作</th><th>根拠</th></tr>
+{{range .Table.Omitted}}<tr><td>{{.Behavior}}</td><td>{{.Reason}}</td></tr>
+{{end}}</table></div>
+{{end}}
+</body>
+</html>
