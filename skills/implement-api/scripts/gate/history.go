@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -54,6 +55,14 @@ func newHistoryEntry(command string, started time.Time, code int, checks []Check
 		}
 	}
 	return e
+}
+
+func (e historyEntry) failedNames() string {
+	var names []string
+	for _, f := range e.Failed {
+		names = append(names, f.Name)
+	}
+	return strings.Join(names, "、")
 }
 
 func appendHistory(workDir string, e historyEntry) error {

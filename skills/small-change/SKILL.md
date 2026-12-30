@@ -42,9 +42,9 @@ go run -C "${CLAUDE_SKILL_DIR}/../implement-api/scripts/gate" . -project <プロ
 ## 進め方
 
 1. **準備**：短い `task-id` を決める。今のブランチがマージ先なら、作業用のブランチを作る。`-small` を付けてG0を実行する（`-project` の後に置く）。
-2. **調べる**：`.claude/springboot-dev.json` の `rules` にある文書、[common-rules.md](../implement-api/references/common-rules.md)、変えるコードとそのテストを読む。関係のない場所は読まない。
-3. **設計**：[design.template.md](assets/design.template.md) に沿って `.work/<task-id>/design.md` を、[it-cases.template.yaml](../implement-api/assets/it-cases.template.yaml) に沿って `it-cases.yaml` を書き、G1を実行する。応答かDBの内容が変わるなら、結合テスト（IT）を1〜2件書く。変わらないなら、`not_applicable` に理由を書く。変更で期待値が変わる既存のITがあれば、それを作り直してケースにする。ITの書き方は [integration-tests.md](../implement-api/references/integration-tests.md) にある。
-4. **承認**：軽量版で進める理由、変わる動作、影響、ITのケースを示して、承認を得る。返事を待たずに進めない。承認されたら「決定事項」を書き、`approve` を実行する。
+2. **調べる**：`.claude/springboot-dev.json` の `rules` にある文書、[common-rules.md](../implement-api/references/common-rules.md)、変えるコードとそのテストを読む。関係のない場所は読まない。不具合の修正なら、再現方法と原因を確かめる。コードを読んだ推測だけで決めず、既存のテストやログで、その原因なら起きるはずのことを確かめる。
+3. **設計**：[design.template.md](assets/design.template.md) に沿って `.work/<task-id>/design.md` を、[it-cases.template.yaml](../implement-api/assets/it-cases.template.yaml) に沿って `it-cases.yaml` を書き、G1を実行する。応答かDBの内容が変わるなら、結合テスト（IT）を1〜2件書く。変わらないなら、`not_applicable` に理由を書く。変更で期待値が変わる既存のITがあれば、それを作り直してケースにする。不具合の再現は、「テスト観点」か `it-cases.yaml` に必ず入れる。ITの書き方は [integration-tests.md](../implement-api/references/integration-tests.md) にある。
+4. **承認**：軽量版で進める理由、変わる動作、影響、ITのケース、不具合の修正なら原因を示して、承認を得る。返事を待たずに進めない。承認されたら「決定事項」を書き、`approve` を実行する。
 5. **テスト**：単体テスト（UT）とITを、まとめて書く。期待する値は設計書から決める。新しいメソッドや項目が必要なら、コンパイルできるだけの骨組みを作り、処理は書かない。書いたテストだけを実行し、未実装のために失敗することを確かめてから、G2を実行する。合格すると、テストが固定される。
 6. **実装**：テストを変えずに、通す処理を書く。書いたテストだけを実行して確かめてから、G3を実行する。テストが誤っていた場合は、直してG2からやり直す。
 7. **レビュー**：`springboot-dev:code-reviewer` に、次の内容だけを渡して頼み、G4を実行する。

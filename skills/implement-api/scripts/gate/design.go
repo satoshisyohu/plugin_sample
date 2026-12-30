@@ -25,11 +25,11 @@ const (
 )
 
 // requiredSections は、承認を得る前に埋まっている必要がある節。決定事項は、承認の後に書く。
-var requiredSections = []string{"目的", apiSection, authorizationSection, flowSection, "エラー", "変更するクラス",
+var requiredSections = []string{"目的", causeSection, apiSection, authorizationSection, flowSection, "エラー", "変更するクラス",
 	rulesSection, "テスト観点", splitSection}
 
 // approvedSections は、承認の後に変えるなら、もう一度承認が必要な節。
-var approvedSections = []string{apiSection, authorizationSection, flowSection, "エラー", splitSection}
+var approvedSections = []string{causeSection, apiSection, authorizationSection, flowSection, "エラー", splitSection}
 
 // requiredRows は、表の1列目に必要な項目。
 var requiredRows = map[string][]string{
@@ -80,6 +80,7 @@ func designChecks(root, workDir string, config *Config, state *State) []Check {
 		return []Check{newCheck("設計書", err)}
 	}
 	checks := []Check{newCheck("必須項目", d.checkRequired(state.procedure()))}
+	checks = append(checks, newCheck(causeSection, d.checkCause(root, state.BaseCommit)))
 	if state.Small {
 		checks = append(checks, newCheck("軽量版の条件", d.checkSmallConditions()))
 	} else {

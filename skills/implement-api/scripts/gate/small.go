@@ -29,8 +29,8 @@ var (
 	fullProcedure = procedure{requiredSections, approvedSections, requiredRows, reviewAspects}
 
 	smallProcedure = procedure{
-		required: []string{"目的", conditionsSection, changeSection, "エラー", "テスト観点"},
-		approved: []string{conditionsSection, changeSection, "エラー"},
+		required: []string{"目的", causeSection, conditionsSection, changeSection, "エラー", "テスト観点"},
+		approved: []string{causeSection, conditionsSection, changeSection, "エラー"},
 		rows: map[string][]string{
 			conditionsSection: smallConditions,
 			changeSection:     {"変わる動作", "変えるクラスとメソッド", "DBの変更", "既存の呼び出し元への影響"},
