@@ -120,8 +120,8 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <a class="gate" href="#g2"><span class="no">G2</span><span><b>Red</b>UTとITがそろってから1回実行。未実装のために失敗するか。合格するとテストを固定</span></a>
 </div><div class="loop"><i></i><span>書いた<br>担当へ</span></div></div>
 <div class="phase"><div class="main last2">
-<div class="step"><b>実装</b><span class="who">api-implementer（Sonnet）</span><p>テストを変えずに、本体を書いて通す</p><code class="out">→ src/main</code></div>
-<a class="gate" href="#g3"><span class="no">G3</span><span><b>Green</b>規約、全テスト、カバレッジ</span></a>
+<div class="step"><b>実装</b><span class="who">api-implementer（Sonnet）</span><p>テストを変えずに、本体を書いて通す（Green）。続けて、重複や分かりにくい箇所を整理する（Refactor）</p><code class="out">→ src/main</code></div>
+<a class="gate" href="#g3"><span class="no">G3</span><span><b>Green</b>整理まで終えた本体で、規約、全テスト、カバレッジを確かめる</span></a>
 </div><div class="loop"><span><span class="phrase">本体の</span><span class="phrase">問題</span></span></div></div>
 </div><div class="loop"><span><span class="phrase">テスト</span><span class="phrase">の問題</span><br>G2から<br>やり直し</span></div></div>
 
@@ -169,6 +169,12 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <p><span>同じ進め方を繰り返しても解決しない可能性が高いためです。G0は人が不足を補うものなので、回数に数えません。合格すると、そのゲートの回数は0に戻ります。</span></p>
 <ol class="seq"><li><b class="big">FAIL</b>1回目。原因を調べて差し戻す</li><li><b class="big">FAIL</b>2回目。G2からG4では、前回と今回の不合格を並べて表示し、修正の前提を見直すよう求める<code class="src">main.go</code></li><li class="fill"><b class="big">STOP</b>3回目。どのゲートも実行できなくなる（G4の省略はできる）</li><li><b class="big">reset</b>利用者が原因を確かめ、再開を指示したときだけ。判定の基準の変更を認めるときにも使い、その場合はG0からやり直す</li></ol>
 <p style="margin:22px auto 0"><span>前のゲートに合格していなければ、次は実行できません。ゲートをやり直すと、それ以降の合格も取り消されます。</span></p>
+</section>
+
+<section class="band" id="tdd"><h2>リファクタリングは、実装の続きで行う</h2>
+<p><span>テスト駆動開発のRed、Green、Refactorを、次の順に当てはめています。Refactorだけのゲートはありません。「読みやすくなったか」は、機械で判定できないためです。</span></p>
+<ol class="seq"><li><b>Red</b>テストをまとめて先に書く</li><li class="fill"><b>G2</b>未実装のために失敗する。合格すると、テストを固定する</li><li><b>Green</b>テストを通す本体を書く</li><li><b>Refactor</b>同じ担当が、テストを変えずに整理する</li><li class="fill"><b>G3</b>整理で動作が変わっていないことを、全テストで確かめる</li><li><b>レビュー</b>通常版では、責務の誤り、使われないコード、不要な抽象化も見る</li></ol>
+<div class="switch" style="margin-top:26px"><b>報告の後で、直しを頼まれたとき</b><p>動作が変わらない整理なら、固定したテストのまま本体を直し、G3からやり直します。動作が変わるなら、設計書を直してG1からやり直し、承認が必要なら取り直します。</p></div>
 </section>
 
 <section class="band" id="small"><h2>小さな変更は、軽量版で進める</h2>
