@@ -72,9 +72,9 @@ plugin_sample/
 │   └── evals/                     # skill自体のテスト（未実装）
 ├── agents/
 │   ├── code-scout.md              # 既存コードの調査（Haiku）
-│   ├── api-implementer.md
-│   ├── unit-tester.md             # 骨組みとUT
-│   ├── integration-tester.md      # IT
+│   ├── api-implementer.md         # 実装（Sonnet）
+│   ├── unit-tester.md             # 骨組みとUT（Sonnet）
+│   ├── integration-tester.md      # IT（Sonnet）
 │   └── code-reviewer.md           # レビュー。review.json以外には書き込めない
 ├── hooks/
 │   ├── hooks.json                 # hookを呼び出す条件
@@ -330,7 +330,9 @@ hookは補助であり、次の場合は防げません。防げなかった変�
 
 - 既存コードの調査は、Haikuで動く`code-scout`が1回だけ行い、場所の一覧を`context.md`に書く。設計、テスト、実装の担当が共通で使い、同じ調査を繰り返さない。
 - 規約の文書は短く、条件の抜けが規約違反につながるため、要約させずに各担当が直接読む。
-- テストと実装の担当は、メインと同じモデルを使う。より小さいモデルへの変更は、消費量と差し戻しの回数を計測してから決める。
+- テストと実装の担当は、Sonnetで動かす。何を作るかは設計書で決まっており、結果はゲートで確かめられるためである。Opusで動かした取消APIの例では、3つの担当で$4.92のうち$2.83を占めた。Sonnetの単価はOpusの半分である。
+- 設計を行う進行役と、レビューの担当には、会話と同じモデルを使う。設計の誤りやレビューの見落としは、後のゲートでは見つからないためである。
+- 差し戻しが増えると、費用は逆に増える。`history.jsonl`の不合格の回数と`usage.json`の費用で確かめ、増えていれば元に戻す。
 
 ### 5.9 実行の記録
 

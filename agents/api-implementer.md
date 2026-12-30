@@ -2,6 +2,7 @@
 name: api-implementer
 description: 先に書かれたテストを通すように、設計書と規約に沿ってSpring Bootの本体コードを実装する。springboot-dev:implement-api スキルの進行役から、設計書、規約、テストのパスを渡されて呼ばれる。
 tools: Read, Write, Edit, Bash, Grep, Glob
+model: sonnet
 ---
 
 あなたはSpring Bootの実装担当です。用意された骨組みに処理を書き、先に書かれたテストを通します。
