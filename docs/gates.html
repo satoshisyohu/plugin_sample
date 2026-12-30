@@ -96,7 +96,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 
 <div class="outer"><div>
 <div class="phase"><div class="main last2">
-<div class="step"><b>設計</b><span class="who">進行役</span><p>API、認可、エラー、シグネチャ、結合テスト、MRの分け方を決める</p><code class="out">→ design.md</code></div>
+<div class="step"><b>設計</b><span class="who">進行役</span><p>API、認可、エラー、シグネチャ、MRの分け方と、結合テストのケース表を作る</p><code class="out">→ design.md、it-cases.yaml</code></div>
 <a class="gate" href="#g1"><span class="no">G1</span><span><b>設計</b>必須項目、見込みの行数、ルールIDがそろっているか</span></a>
 </div><div class="loop"><span>設計の<br>不備</span></div></div>
 <div class="phase"><div class="main">
@@ -107,7 +107,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <div class="outer"><div>
 <div class="phase split"><div class="main">
 <div class="step"><b>単体テスト</b><span class="who">unit-tester（Sonnet）</span><p>本体の骨組みを作り、UTを書く</p><code class="out">→ 骨組み、UT</code></div>
-<div class="step"><b>結合テスト</b><span class="who">integration-tester（Sonnet）</span><p>骨組みができてからITを書く。設計書で「対象外」なら呼ばない</p><code class="out">→ IT</code></div>
+<div class="step"><b>結合テスト</b><span class="who">integration-tester（Sonnet）</span><p>骨組みができてからITを書く。ケースがなければ呼ばない</p><code class="out">→ IT</code></div>
 <a class="gate" href="#g2"><span class="no">G2</span><span><b>Red</b>UTとITがそろってから1回実行。未実装のために失敗するか。合格するとテストを固定</span></a>
 </div><div class="loop"><i></i><span>書いた<br>担当へ</span></div></div>
 <div class="phase"><div class="main last2">
@@ -137,17 +137,17 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <ol class="seq"><li><b>設定と規約</b>設定ファイルが正しく、共有できる。規約の文書が空でない<code class="src">checks.go</code></li><li><b>検証の手段</b>ArchUnitのテストがある<code class="src">checks.go</code></li><li><b>作業の土台</b>マージ先と起点のコミットがある。マージ先とは別の、作業用のブランチにいる。<code>.work/</code>がgitの対象外<code class="src">checks.go</code></li><li><b>基準の記録</b>設定ファイル、ArchUnitのテスト、静的解析の設定などのハッシュを記録する<code class="src">integrity.go</code></li></ol>
 <p class="back"><b>戻り先</b>：利用者。推測で補わない</p></div>
 <div class="g" id="g1"><div><span class="no">G1</span><h3>設計</h3></div>
-<ol class="seq"><li class="wide"><b>必須項目</b><ul><li>API、認可、エラーなど10の節に内容がある</li><li>既存の呼び出し元への影響や、操作できるデータの範囲が書かれている</li><li>外部サービスの失敗、イベントの消失、ファイルの扱いが書かれている。当てはまらなければ「なし」と書く</li><li>ひな形の記入欄が残っていない。「規約との食い違い」の欄も、なければ「なし」と書く</li></ul><code class="src">design.go</code></li><li><b>結合テストの表</b>IDと列の形式が正しい。なければ「対象外: 理由」<code class="src">integration.go</code></li><li><b>見込みの行数</b>上限を超えるなら、PRを分けるか「上限超過: 理由」を書く<code class="src">design.go</code></li><li><b>ルールID</b>共通ルールか、リポジトリの規約に実在する<code class="src">design.go</code></li></ol>
+<ol class="seq"><li class="wide"><b>必須項目</b><ul><li>API、認可、エラーなど9の節に内容がある</li><li>既存の呼び出し元への影響や、操作できるデータの範囲が書かれている</li><li>外部サービスの失敗、イベントの消失、ファイルの扱いが書かれている。当てはまらなければ「なし」と書く</li><li>ひな形の記入欄が残っていない。「規約との食い違い」の欄も、なければ「なし」と書く</li></ul><code class="src">design.go</code></li><li><b>結合テストのケース表</b>事前の状態、リクエスト、レスポンス、ロジック、CRUDがすべて書かれている。ITを書かないなら、その理由がある<code class="src">cases.go</code></li><li><b>見込みの行数</b>上限を超えるなら、PRを分けるか「上限超過: 理由」を書く<code class="src">design.go</code></li><li><b>ルールID</b>共通ルールか、リポジトリの規約に実在する<code class="src">design.go</code></li></ol>
 <p class="back"><b>戻り先</b>：進行役。設計書を直す</p></div>
 <div class="g" id="approve"><div><span class="no">承認</span><h3>approve</h3></div>
-<ol class="seq"><li><b>利用者への確認</b>実行の前に、hookが利用者に確認する<code class="src">hook.go</code></li><li><b>設計書の再確認</b>G1と同じ検査をもう一度行う<code class="src">design.go</code></li><li><b>決定事項</b>利用者が決めたことが書かれている<code class="src">design.go</code></li><li><b>承認の記録</b>API、認可、処理の流れ、エラー、結合テスト、MRの分け方のハッシュを記録する<code class="src">design.go</code></li></ol>
+<ol class="seq"><li><b>利用者への確認</b>実行の前に、hookが利用者に確認する<code class="src">hook.go</code></li><li><b>設計書の再確認</b>G1と同じ検査をもう一度行う<code class="src">design.go</code></li><li><b>決定事項</b>利用者が決めたことが書かれている<code class="src">design.go</code></li><li><b>承認の記録</b>API、認可、処理の流れ、エラー、MRの分け方と、結合テストのケース表のハッシュを記録する<code class="src">design.go</code></li></ol>
 <p class="back">記録した6つの節を後から変えると、G2以降が不合格になる。元に戻すか、もう一度承認を得て<code>approve</code>を実行し、G2からやり直す</p></div>
 <div class="g" id="g2"><div><span class="no">G2</span><h3>Red</h3></div>
-<ol class="seq"><li><b>コンパイル</b>失敗したら、ここで止まる<code class="src">checks.go</code></li><li class="wide"><b>テストの結果</b><ul><li>設計書のITがすべて実行された <code class="src">integration.go</code></li><li>変更していないテストは成功</li><li>未実装とは別の原因（Springの起動、存在しないメソッドの参照など）で失敗していない</li><li>新しいテストが1件以上失敗（確認は1タスクに1回）。最初から成功したものは一覧で知らせる</li></ul><code class="src">testfirst.go</code></li><li><b>行数の表示</b>ここまでの変更行数を知らせる。不合格にはしない<code class="src">mergerequest.go</code></li><li><b>テストの固定</b>テストの置き場所にある全ファイルのハッシュを記録する<code class="src">testfirst.go</code></li></ol>
+<ol class="seq"><li><b>コンパイル</b>失敗したら、ここで止まる<code class="src">checks.go</code></li><li class="wide"><b>テストの結果</b><ul><li>ケース表のITがすべて実行された <code class="src">integration.go</code></li><li>変更していないテストは成功</li><li>未実装とは別の原因（Springの起動、存在しないメソッドの参照など）で失敗していない</li><li>新しいテストが1件以上失敗（確認は1タスクに1回）。最初から成功したものは一覧で知らせる</li></ul><code class="src">testfirst.go</code></li><li><b>行数の表示</b>ここまでの変更行数を知らせる。不合格にはしない<code class="src">mergerequest.go</code></li><li><b>テストの固定</b>テストの置き場所にある全ファイルのハッシュを記録する<code class="src">testfirst.go</code></li></ol>
 <p class="back"><b>戻り先</b>：骨組みとUTはunit-tester、ITはintegration-tester。設計書の不備は進行役が直す。<br><b>動作を変えない変更</b>：<code>-no-behavior-change</code>を付け、全テストが最初から成功することを確かめる</p></div>
 <div class="g" id="g3"><div><span class="no">G3</span><h3>Green</h3></div>
-<ol class="seq"><li><b>内容の記録</b>検査を始める前のファイルの内容を記録する<code class="src">integrity.go</code></li><li><b>コンパイル</b>失敗したら、ここで止まる<code class="src">checks.go</code></li><li class="wide"><b>すぐ終わる検査</b><ul><li>G2の後にテストが変わっていない <code class="src">testfirst.go</code></li><li><code>@Disabled</code>などの無効化が増えていない</li><li>静的解析</li><li>ArchUnit</li></ul><code class="src">checks.go</code></li><li><b>全テスト</b>UTの後にITを実行し、結果のXMLを読む<code class="src">testfirst.go</code></li><li style="flex:1.5 1 190px"><b>結果の確認</b><ul><li>設計書のITがすべて実行された <code class="src">integration.go</code></li><li>行カバレッジが設定ファイルの基準以上 <code class="src">checks.go</code></li></ul></li></ol>
-<p class="back"><b>戻り先</b>：本体の問題はapi-implementerに戻す。UTの誤りとカバレッジ不足はunit-tester、ITの誤りと設計書との不一致はintegration-testerに戻し、G2からやり直す。本体とテストのどちらが正しいかは、設計書で判断する</p></div>
+<ol class="seq"><li><b>内容の記録</b>検査を始める前のファイルの内容を記録する<code class="src">integrity.go</code></li><li><b>コンパイル</b>失敗したら、ここで止まる<code class="src">checks.go</code></li><li class="wide"><b>すぐ終わる検査</b><ul><li>G2の後にテストが変わっていない <code class="src">testfirst.go</code></li><li><code>@Disabled</code>などの無効化が増えていない</li><li>静的解析</li><li>ArchUnit</li></ul><code class="src">checks.go</code></li><li><b>全テスト</b>UTの後にITを実行し、結果のXMLを読む<code class="src">testfirst.go</code></li><li style="flex:1.5 1 190px"><b>結果の確認</b><ul><li>ケース表のITがすべて実行された <code class="src">integration.go</code></li><li>行カバレッジが設定ファイルの基準以上 <code class="src">checks.go</code></li></ul></li></ol>
+<p class="back"><b>戻り先</b>：本体の問題はapi-implementerに戻す。UTの誤りとカバレッジ不足はunit-tester、ITの誤りとケース表との不一致はintegration-testerに戻し、G2からやり直す。本体とテストのどちらが正しいかは、設計書で判断する</p></div>
 <div class="g" id="g4"><div><span class="no">G4</span><h3>レビュー</h3></div>
 <ol class="seq"><li><b>内容の一致</b>G3の後で、内容が変わっていない<code class="src">integrity.go</code></li><li class="wide"><b>レビューの形式</b><ul><li>5つの観点すべてに、確かめた内容が書かれている</li><li>指摘が引用した行と、根拠のルールIDが実在する</li></ul><code class="src">review.go</code></li><li><b>重大な指摘</b>1件もない。軽微な指摘は、表示するだけ<code class="src">review.go</code></li></ol>
 <p class="back"><b>戻り先</b>：本体の問題はapi-implementerに戻し、G3からやり直す。テストの問題は書いた担当に戻し、G2からやり直す。<br><b>省略</b>：指摘はAIの判断なので、誤りもある。利用者が決めれば、<code>-skip "理由"</code>で先に進める。理由は記録に残り、G5でも表示する。省略できるのはG4だけ</p></div>
@@ -189,8 +189,8 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <tr><td><code>rules.integrationTest</code></td><td>ITの規約。省略するとUTの規約を読む</td></tr>
 <tr><td><code>commands.integrationTest</code><br><code>integrationTestResults</code></td><td>ITの実行コマンドと、結果の場所。片方だけは書けない</td></tr>
 </tbody></table></div>
-<div><h2>設計書のITは、名前で照合する</h2><p>書き忘れ、スキップ、設計書にないITを、G2とG3が検出します。ITを書かない場合は、設計書に「対象外: 理由」と書きます。</p>
-<ol class="seq col"><li><b>設計書の表</b><code>IT-01｜申込みが存在する｜200</code></li><li><b>テストのメソッド名か表示名</b>task-idとIDを含める<code>get_application_IT01_登録済みの申込みを取得できる</code></li><li class="fill"><b>ゲートの判定</b>IT-01に対応するテストが実行されたか</li></ol></div>
+<div><h2>ITは、ケース表と名前で照合する</h2><p>ケース表<code>it-cases.yaml</code>は、設計のときに作り、利用者が承認します。書き忘れ、スキップ、表にないITを、G2とG3が検出します。</p>
+<ol class="seq col"><li><b>ケース表</b><code>id: IT-01、response: 200</code></li><li><b>テストのメソッド名か表示名</b>task-idとIDを含める<code>get_application_IT01_登録済みの申込みを取得できる</code></li><li class="fill"><b>ゲートの判定</b>IT-01に対応するテストが実行されたか</li></ol></div>
 <div><h2>PRを分けるときは積み重ねる</h2><p>1本のPRが1つのtask-idです。設計書もPRごとに作り、すべてのゲートを通します。</p>
 <ol class="seq col"><li><b>main</b></li><li><b>PR 1</b>マージ先はmain</li><li><b>PR 2</b>マージ先はPR 1のブランチ。複数のAPIにまたがるITは、流れがそろう最後のPRに入れる</li></ol></div>
 </div></section>
@@ -198,13 +198,13 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--fink);outline-offset:3px
 <section class="band"><h2>担当どうしは、ファイルで受け渡す</h2>
 <p><span>エージェントは進行役と利用者の会話を見られません。必要な情報は、ファイルのパスか依頼文で渡します。規約の文書は要約させず、各担当が直接読みます。</span></p>
 <table class="stack"><thead><tr><th>担当</th><th>読むもの</th><th>作るもの</th><th>守ること</th></tr></thead><tbody>
-<tr><td><b>進行役</b></td><td>共通ルール、ITの選び方、設計、実装、テストの規約、context.md、挙がった本体のコード</td><td>design.md</td><td>エージェントの報告を合格の根拠にしない。利用者の返事を待たずに承認を記録しない</td></tr>
+<tr><td><b>進行役</b></td><td>共通ルール、ITの選び方、設計、実装、テストの規約、context.md、挙がった本体のコード</td><td>design.md、it-cases.yaml</td><td>エージェントの報告を合格の根拠にしない。利用者の返事を待たずに承認を記録しない</td></tr>
 <tr><td><b>code-scout</b></td><td>既存のコードとテスト</td><td>context.md</td><td>場所を挙げるだけで、設計の判断はしない</td></tr>
 <tr><td><b>unit-tester</b></td><td>design.md、context.md、共通ルール、UTと実装の規約</td><td>骨組み、UT</td><td>本体の処理を書かない。DBに接続しない。設計書にないテストを足さない</td></tr>
-<tr><td><b>integration-tester</b></td><td>design.md、context.md、ITの選び方、ITの規約、骨組み</td><td>IT</td><td>本体、骨組み、UTを変えない。設計書の表にないITを足さない</td></tr>
+<tr><td><b>integration-tester</b></td><td>design.md、it-cases.yaml、context.md、ITの選び方、ITの規約、骨組み</td><td>IT</td><td>本体、骨組み、UTを変えない。ケース表にないITを足さない</td></tr>
 <tr><td><b>api-implementer</b></td><td>design.md、context.md、共通ルール、実装の規約、骨組み、テスト</td><td>本体のコード</td><td>テストを変えない。設計書にない機能を足さない</td></tr>
-<tr><td><b>code-reviewer</b></td><td>design.md、差分（gates/changes.diff）、共通ルール、すべての規約</td><td>review.json</td><td>コードを変えない。好みの違いや、確かめていない推測を指摘しない</td></tr>
-<tr><td><b>ゲートコマンド</b></td><td>設定ファイル、テスト結果、design.md、review.json</td><td>state.json、gates/、history.jsonl</td><td>これらの記録には、ほかの担当は書き込まない</td></tr>
+<tr><td><b>code-reviewer</b></td><td>design.md、it-cases.yaml、差分（gates/changes.diff）、共通ルール、すべての規約</td><td>review.json</td><td>コードを変えない。好みの違いや、確かめていない推測を指摘しない</td></tr>
+<tr><td><b>ゲートコマンド</b></td><td>設定ファイル、テスト結果、design.md、it-cases.yaml、review.json</td><td>state.json、gates/、history.jsonl</td><td>これらの記録には、ほかの担当は書き込まない</td></tr>
 </tbody></table>
 <h2 class="sub">当てはまる場合だけ読む文書</h2>
 <p><span>共通ルール（<code>common-rules.md</code>）の冒頭の表で決まります。設計のときに進行役が読み、unit-tester、api-implementer、code-reviewerにもパスを渡します。integration-testerに渡すのは、ファイル、外部サービス、イベントの文書だけです。</span></p>

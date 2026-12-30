@@ -45,7 +45,8 @@ func newProject(t *testing.T) string {
 	write(t, root, ".gitignore", ".work/\nbuild/\n")
 	write(t, root, "jacoco-fixture.xml", jacoco("20", "80"))
 	write(t, root, "fake-test.sh", fakeTest)
-	setDesign(t, root, "対象外: 画面のない変更のため")
+	write(t, root, ".work/T-1/design.md", validDesign)
+	setITCases(t, root, "not_applicable: 画面のない変更のため")
 	setResult(t, root, "OldTest", "")
 	write(t, root, "src/test/java/ArchitectureTest.java", "import com.tngtech.archunit.core.domain.JavaClasses;")
 	write(t, root, "src/test/java/OldTest.java", "@Disabled class OldTest {}")
@@ -127,10 +128,6 @@ const validDesign = `# 機能
 
 分岐
 
-## 結合テスト
-
-INTEGRATION
-
 ## MRの分け方
 
 | 見込みの行数 | 本体 | テスト | 合計 |
@@ -152,10 +149,10 @@ func start(t *testing.T, root string) {
 	expect(t, root, "approve", exitPass, "")
 }
 
-// setDesign は、結合テストの節だけを差し替えた設計書を用意する。
-func setDesign(t *testing.T, root, section string) {
+// setITCases は、結合テストのケース表を用意する。
+func setITCases(t *testing.T, root, text string) {
 	t.Helper()
-	write(t, root, ".work/T-1/design.md", strings.Replace(validDesign, "INTEGRATION", section, 1))
+	write(t, root, ".work/T-1/"+casesFile, text)
 }
 
 // addFailingTest は、未実装のために失敗する新しいテストを加える。

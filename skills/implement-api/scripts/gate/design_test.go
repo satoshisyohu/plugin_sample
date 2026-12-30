@@ -23,10 +23,6 @@ func TestDesignProblems(t *testing.T) {
 		"行が空欄":         {"| 既存の呼び出し元への影響 | なし |", "| 既存の呼び出し元への影響 | |", "API: 「既存の呼び出し元への影響」が書かれていません"},
 		"失敗したときの扱いがない": {"| イベントが失われた場合 | なし |\n", "", "処理の流れ: 「イベントが失われた場合」が書かれていません"},
 		"認可の行がない":      {"対象外: 認証のないサンプルのため", "あとで決める", "認可: 「呼び出せる人」が書かれていません"},
-		"結合テストが未記入":    {"対象外: 画面のない変更のため", "あとで書く", "結合テストが書かれていません"},
-		"理由のない対象外":     {"対象外: 画面のない変更のため", "対象外:", "結合テストが書かれていません"},
-		"結合テストのIDの形式":  {"対象外: 画面のない変更のため", "| IT-1 | a |", "IT-01 の形式"},
-		"結合テストのIDの重複":  {"対象外: 画面のない変更のため", "| IT-01 | a |\n| IT-01 | b |", "重複しています"},
 		"見込みがない":       {estimate, "", "見込みの行数の表がありません"},
 		"見込みが数字でない":    {estimate, "| このPR | 100〜200 | 200 | 300 |", "行数を1つの数字で書いてください"},
 		"合計が違う":        {estimate, "| このPR | 100 | 200 | 200 |", "和（300行）と違います"},
@@ -38,7 +34,7 @@ func TestDesignProblems(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := newProject(t)
-			text := strings.Replace(validDesign, "INTEGRATION", "対象外: 画面のない変更のため", 1)
+			text := validDesign
 			if !strings.Contains(text, tc.old) {
 				t.Fatalf("置き換える記述がありません: %s", tc.old)
 			}
@@ -60,7 +56,7 @@ func TestDesignIsAccepted(t *testing.T) {
 			root := newProject(t)
 			write(t, root, "docs/detail.md", "| A-01 | 規約の詳細 |")
 			expect(t, root, "g0", exitPass, "")
-			text := strings.Replace(validDesign, "INTEGRATION", "対象外: 画面のない変更のため", 1)
+			text := validDesign
 			write(t, root, designFile, strings.Replace(text, change[0], change[1], 1))
 			expect(t, root, "g1", exitPass, "")
 		})
@@ -119,7 +115,10 @@ func TestApprovalIsRequired(t *testing.T) {
 	expect(t, root, "g3", exitPass, "")
 
 	edit("| 正常時のレスポンス | 200 |", "| 正常時のレスポンス | 201 |")
-	expect(t, root, "g3", exitFail, "次の節が変わっています。元に戻すか、利用者の承認を得て approve を実行してください:\n- API（変更）")
+	expect(t, root, "g3", exitFail, "設計の次の部分が変わっています。元に戻すか、利用者の承認を得て approve を実行してください:\n- API（変更）")
 	expect(t, root, "approve", exitPass, "前回の承認からの変更: \n- API（変更）")
 	expect(t, root, "g3", exitError, "g2 に合格していない") // 古い設計での合格は使えない
+
+	setITCases(t, root, "not_applicable: 別の理由")
+	expect(t, root, "g2", exitFail, "- it-cases.yaml（変更）")
 }

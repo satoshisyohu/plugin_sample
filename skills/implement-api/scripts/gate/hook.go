@@ -161,7 +161,7 @@ func judgeCommand(input hookInput, tasks []task) (decision, reason string) {
 				return decisionAsk, "レビュー（G4）の指摘を直さずに先へ進みます。省略する理由は記録に残ります。よろしいですか？"
 			}
 			if slices.Contains(words, "approve") {
-				return decisionAsk, "設計を承認した内容として記録します。設計書の内容を確かめましたか？"
+				return decisionAsk, "設計を承認した内容として記録します。設計書と、結合テストのケース表（it-cases.yaml）の内容を確かめましたか？"
 			}
 			if slices.Contains(words, "reset") {
 				return decisionAsk, "停止したゲートを再開します。判定の基準が変わっている場合は、その変更も受け入れます。よろしいですか？"
