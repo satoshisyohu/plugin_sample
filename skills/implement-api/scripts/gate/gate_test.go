@@ -174,6 +174,13 @@ func implemented(t *testing.T, root string) {
 	setResult(t, root, "NewTest", "")
 }
 
+// reviewed は、指摘のないレビューでG4に合格させる。
+func reviewed(t *testing.T, root string) {
+	t.Helper()
+	setReview(t, root)
+	expect(t, root, "g4", exitPass, "")
+}
+
 func remove(t *testing.T, root, name string) {
 	t.Helper()
 	if err := os.Remove(filepath.Join(root, name)); err != nil {
@@ -212,6 +219,7 @@ func TestAllGatesPass(t *testing.T) {
 	root := newProject(t)
 	implemented(t, root)
 	expect(t, root, "g3", exitPass, "80/100行")
+	reviewed(t, root)
 	commit(t, root)
 	expect(t, root, "g5", exitPass, "RESULT: PASS")
 }

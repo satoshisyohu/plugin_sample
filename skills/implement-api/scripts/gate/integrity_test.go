@@ -113,6 +113,7 @@ func TestOnlyVerifiedContentIsAccepted(t *testing.T) {
 			implemented(t, root)
 			write(t, root, file, "before")
 			expect(t, root, "g3", exitPass, "")
+			reviewed(t, root)
 			tc.change(t, root)
 			expect(t, root, "g5", tc.code, tc.want)
 		})

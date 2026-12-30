@@ -35,7 +35,8 @@ type State struct {
 
 type GateState struct {
 	Status   string `json:"status"`
-	Failures int    `json:"failures"` // 続けて不合格になった回数
+	Failures int    `json:"failures"`          // 続けて不合格になった回数
+	Skipped  string `json:"skipped,omitempty"` // 利用者の判断で省略した理由（G4だけ）
 }
 
 // Check はゲート内の1項目の結果。
@@ -46,6 +47,8 @@ type Check struct {
 	Log    string `json:"log,omitempty"`
 	// Lines は、変更行数を調べる検査だけが持つ。
 	Lines *changedLines `json:"lines,omitempty"`
+	// Review は、G4だけが持つ。
+	Review *reviewRecord `json:"review,omitempty"`
 }
 
 type Result struct {
@@ -78,7 +81,7 @@ func (s *State) begin(index int) {
 	s.Reminded = false
 	for i, name := range gateOrder[index:] {
 		g := s.Gates[name]
-		g.Status = ""
+		g.Status, g.Skipped = "", ""
 		if i == 0 {
 			g.Status = statusRunning
 		}
@@ -90,7 +93,7 @@ func (s *State) begin(index int) {
 func (s *State) cancelAfter(gate string) {
 	for _, name := range gateOrder[gateIndex(gate)+1:] {
 		g := s.Gates[name]
-		g.Status = ""
+		g.Status, g.Skipped = "", ""
 		s.Gates[name] = g
 	}
 }

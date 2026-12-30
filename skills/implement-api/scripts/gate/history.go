@@ -25,6 +25,7 @@ type historyEntry struct {
 	Seconds float64       `json:"seconds"`
 	Failed  []failedItem  `json:"failed,omitempty"`
 	Lines   *changedLines `json:"lines,omitempty"`
+	Review  *reviewRecord `json:"review,omitempty"`
 }
 
 type failedItem struct {
@@ -47,6 +48,9 @@ func newHistoryEntry(command string, started time.Time, code int, checks []Check
 		}
 		if c.Lines != nil {
 			e.Lines = c.Lines
+		}
+		if c.Review != nil {
+			e.Review = c.Review
 		}
 	}
 	return e
