@@ -74,16 +74,16 @@ func TestInvalidCommitPattern(t *testing.T) {
 	expect(t, root, "g0", exitFail, "mergeRequest.commitPattern")
 }
 
-// 文書の表と判定がずれると、文書どおりに書いたコミットが不合格になる。
+// 文書の一覧と判定がずれると、文書どおりに書いたコミットが不合格になる。
 func TestDocumentedTypesAreAccepted(t *testing.T) {
 	data, err := os.ReadFile(referencesDir + "/commits.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, table, _ := strings.Cut(string(data), "\n## type\n")
-	table, _, _ = strings.Cut(table, "\n## ")
+	_, line, _ := strings.Cut(string(data), "\n- `type` は、")
+	line, _, _ = strings.Cut(line, " から選ぶ")
 	var documented []string
-	for _, m := range regexp.MustCompile("(?m)^\\| `([a-z]+)` \\|").FindAllStringSubmatch(table, -1) {
+	for _, m := range regexp.MustCompile("`([a-z]+)`").FindAllStringSubmatch(line, -1) {
 		documented = append(documented, m[1])
 	}
 	_, list, _ := strings.Cut(conventionalHeader.String(), "(")

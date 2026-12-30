@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// conventionalHeader は、Conventional Commits 1.0.0 の見出し。typeは references/commits.md の表と揃える。
+// conventionalHeader は、Conventional Commits 1.0.0 の見出し。typeは references/commits.md と揃える。
 var conventionalHeader = regexp.MustCompile(`^(feat|fix|test|refactor|perf|docs|style|build|ci|chore|revert)(\([^()\s]+\))?!?: \S`)
 
 // breakingFooter は、互換性がなくなる変更の表記。小文字では、自動化の道具に認識されない。
