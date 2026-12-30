@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -23,25 +25,33 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 		return []Check{compile}
 	}
 
-	// テストが失敗するとコマンドも失敗するため、終了コードではなく結果のファイルで判定する。
-	unit, err := runTests(root, logDir, "red", config.Commands.UnitTest, config.TestResults)
+	changed, err := changedTestFiles(root, config, state.BaseCommit)
 	if err != nil {
+		return []Check{compile, newCheck("変更したテスト", err)}
+	}
+	// 既存の動作を変えないことを確かめる場合は、全テストが要る。
+	var filter string
+	if !noBehaviorChange {
+		filter = testFilter(root, changed)
+	}
+	unitCommand, unitOnly := narrowed(config.Commands.UnitTest, config.Commands.UnitTestOnly, filter)
+	integrationCommand, integrationOnly := narrowed(config.Commands.IntegrationTest, config.Commands.IntegrationTestOnly, filter)
+
+	// テストが失敗するとコマンドも失敗するため、終了コードではなく結果のファイルで判定する。
+	unit, err := runTests(root, logDir, "red", unitCommand, config.TestResults)
+	if err != nil && !(unitOnly && unit.noneMatched()) {
 		return []Check{compile, {Name: "テスト結果", Detail: err.Error() + "\n" + unit.command.Detail, Log: unit.command.Log}}
 	}
 	integration, results, log := unit, unit.results, unit.command.Log
 	if config.separateIntegration() {
 		// UTが未実装のために失敗していても、結合テストは実行する。
-		integration, err = runTests(root, logDir, "red-integration", config.Commands.IntegrationTest, config.IntegrationTestResults)
+		integration, err = runTests(root, logDir, "red-integration", integrationCommand, config.IntegrationTestResults)
 		// 結合テストがまだ1件もないリポジトリでは、コマンドが成功しても結果は出力されない。
-		if err != nil && !(errors.Is(err, errNoResults) && integration.command.Passed) {
+		if err != nil && !(errors.Is(err, errNoResults) && integration.command.Passed) && !(integrationOnly && integration.noneMatched()) {
 			return []Check{compile, {Name: "テスト結果", Detail: err.Error() + "\n" + integration.command.Detail, Log: integration.command.Log}}
 		}
 		results = append(results, integration.results...)
 		log += ", " + integration.command.Log
-	}
-	changed, err := changedTestFiles(root, config, state.BaseCommit)
-	if err != nil {
-		return []Check{compile, newCheck("変更したテスト", err)}
 	}
 
 	var alreadyPassing []string
@@ -53,6 +63,9 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 	for _, c := range judgeRed(results, changed, alreadyPassing, state.RedConfirmed, noBehaviorChange) {
 		c.Log = log
 		checks = append(checks, c)
+	}
+	if unitOnly || integrationOnly {
+		checks = append(checks, Check{Name: "実行したテスト", Passed: true, Detail: fmt.Sprintf("追加または変更したテストに絞って実行 %d件。既存のテストは、G3で確かめます", len(results))})
 	}
 	if !allPassed(checks) {
 		return checks
@@ -77,6 +90,46 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 		state.RedConfirmed = true
 	}
 	return append(checks, fixed)
+}
+
+// testsPlaceholder は、範囲を絞って実行するコマンドの中で、テストの指定に置き換える部分。
+const testsPlaceholder = "{tests}"
+
+var packageName = regexp.MustCompile(`(?m)^\s*package\s+([A-Za-z0-9_.]+)`)
+
+// testFilter は、変更したファイルのテストだけを実行する、Gradleの指定を返す。なければ空にする。
+func testFilter(root string, changed []string) string {
+	var filters []string
+	for _, f := range changed {
+		ext := filepath.Ext(f)
+		class := strings.TrimSuffix(filepath.Base(f), ext)
+		data, err := os.ReadFile(filepath.Join(root, f))
+		if err != nil || !slices.Contains([]string{".java", ".groovy", ".kt"}, ext) || !javaIdentifier.MatchString(class) {
+			continue // 削除したファイルや、設定のファイル
+		}
+		if m := packageName.FindSubmatch(data); m != nil {
+			class = string(m[1]) + "." + class
+		}
+		filters = append(filters, "--tests '"+class+"'")
+	}
+	return strings.Join(filters, " ")
+}
+
+var javaIdentifier = regexp.MustCompile(`^[\p{L}_][\p{L}\p{N}_]*$`)
+
+// narrowed は、絞って実行できる場合はそのコマンドを、できない場合は全テストのコマンドを返す。
+func narrowed(all, only, filter string) (command string, ok bool) {
+	if only == "" || filter == "" {
+		return all, false
+	}
+	return strings.ReplaceAll(only, testsPlaceholder, filter), true
+}
+
+// noneMatched は、指定したテストがこのコマンドの対象になかったかどうかを返す。
+// UTだけ、またはITだけを変えた場合は、もう一方のコマンドがこの理由で失敗する。
+func (r testRun) noneMatched() bool {
+	output, err := os.ReadFile(r.command.Log)
+	return err == nil && len(r.results) == 0 && strings.Contains(string(output), "No tests found for given includes")
 }
 
 func judgeRed(results []testCase, changed, alreadyPassing []string, redConfirmed, noBehaviorChange bool) []Check {

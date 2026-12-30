@@ -28,6 +28,9 @@ type Config struct {
 		UnitTest     string `json:"unitTest"`
 		// IntegrationTest は、結合テストをUTと別のコマンドで実行するリポジトリだけが指定する。
 		IntegrationTest string `json:"integrationTest"`
+		// UnitTestOnly と IntegrationTestOnly は、{tests} に入るクラスだけを実行するコマンド。省略すると、G2でも全テストを実行する。
+		UnitTestOnly        string `json:"unitTestOnly"`
+		IntegrationTestOnly string `json:"integrationTestOnly"`
 	} `json:"commands"`
 	TestSources []string `json:"testSources"` // テストの置き場所。省略すると src/test
 	// ProtectedFiles は、静的解析の設定など、作業中に変わると判定が緩むファイル（glob）。
@@ -95,6 +98,17 @@ func (c *Config) validate() error {
 		if strings.TrimSpace(cmd.value) == "" {
 			errs = append(errs, fmt.Errorf("%s が空です", cmd.name))
 		}
+	}
+	for _, cmd := range []struct{ name, value string }{
+		{"commands.unitTestOnly", c.Commands.UnitTestOnly},
+		{"commands.integrationTestOnly", c.Commands.IntegrationTestOnly},
+	} {
+		if cmd.value != "" && !strings.Contains(cmd.value, testsPlaceholder) {
+			errs = append(errs, fmt.Errorf("%s には、実行するテストが入る場所として %s を書いてください", cmd.name, testsPlaceholder))
+		}
+	}
+	if c.Commands.IntegrationTestOnly != "" && !c.separateIntegration() {
+		errs = append(errs, errors.New("commands.integrationTestOnly は、commands.integrationTest と一緒に指定してください"))
 	}
 	if c.Coverage.Line <= 0 || c.Coverage.Line > 100 {
 		errs = append(errs, errors.New("coverage.line は0より大きく100以下にしてください"))
