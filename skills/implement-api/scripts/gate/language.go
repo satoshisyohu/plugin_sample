@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -26,14 +28,14 @@ type language struct {
 	unit     string // カバレッジを数える単位
 	// missedLines は、実行されていない行を、ルートからの相対パスごとに返す。
 	missedLines func(root, reportPath string, files []string) (map[string][]int, error)
-	// existedIn は、テストが、変更前のファイルの内容 old にすでにあったかどうかを返す。
-	existedIn func(c testCase, old string) bool
+	// existedIn は、テストが、変更前のファイルの内容 old にすでにあったかどうかを返す。now は今の内容。
+	existedIn func(c testCase, old, now string) bool
 	// nameInDesign は、設計書でファイルを表すときの名前。
 	nameInDesign func(file string) string
 }
 
 // 変数の初期化で互いを参照するため、init で入れる。
-var jvm *language
+var jvm, golang *language
 
 func init() {
 	jvm = &language{
@@ -53,6 +55,22 @@ func init() {
 		existedIn:         jvmExistedIn,
 		nameInDesign:      func(f string) string { return strings.TrimSuffix(filepath.Base(f), filepath.Ext(f)) },
 	}
+	golang = newGolang()
+}
+
+// findLanguage は、置かれている設定ファイルから言語を決める。どちらもなければ、Spring Bootとみなす。
+func findLanguage(root string) (*language, error) {
+	exists := func(l *language) bool {
+		_, err := os.Stat(filepath.Join(root, l.configPath))
+		return err == nil
+	}
+	switch {
+	case !exists(golang):
+		return jvm, nil
+	case exists(jvm):
+		return golang, errors.New(jvm.configPath + " と " + golang.configPath + " は、どちらか1つだけを置いてください")
+	}
+	return golang, nil
 }
 
 // language は、設定ファイルを読めなかった場合も使えるよう、既定の言語を返す。
