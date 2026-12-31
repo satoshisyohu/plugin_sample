@@ -40,7 +40,11 @@ func loadBaseline(logDir string) (*baseline, error) {
 // すでに変わっているファイルは行の番号が合わないため、前回の記録を使い続ける。
 func recordBaseline(root, logDir string, config *Config, d design, state *State) Check {
 	const name = "変更前のカバレッジ"
-	missed, err := missedLines(filepath.Join(root, config.Coverage.Report))
+	files, err := sourceFiles(root, config)
+	if err != nil {
+		return newCheck(name, err)
+	}
+	missed, err := config.language().missedLines(root, filepath.Join(root, config.Coverage.Report), files)
 	if err != nil {
 		return newCheck(name, fmt.Errorf("カバレッジを読めません: %w", err))
 	}
@@ -58,7 +62,7 @@ func recordBaseline(root, logDir string, config *Config, d design, state *State)
 	now := &baseline{Missed: map[string][]int{}}
 	changedFiles := splitNUL(changed)
 	for _, f := range changedFiles {
-		if config.isTestFile(f) || !slices.Contains(sourceExtensions, filepath.Ext(f)) {
+		if config.isTestFile(f) || !slices.Contains(config.language().extensions, filepath.Ext(f)) {
 			continue
 		}
 		if lines, ok := previous.Missed[f]; ok {
@@ -67,19 +71,11 @@ func recordBaseline(root, logDir string, config *Config, d design, state *State)
 			now.Unrecorded = append(now.Unrecorded, f)
 		}
 	}
-	files, err := sourceFiles(root)
-	if err != nil {
-		return newCheck(name, err)
-	}
 	for _, f := range files {
 		if config.isTestFile(f) || slices.Contains(changedFiles, f) {
 			continue
 		}
-		key, err := reportKey(root, f)
-		if err != nil {
-			return newCheck(name, err)
-		}
-		if lines, ok := missed[key]; ok {
+		if lines, ok := missed[f]; ok {
 			now.Missed[f] = lines
 		}
 	}
@@ -88,19 +84,18 @@ func recordBaseline(root, logDir string, config *Config, d design, state *State)
 	}
 
 	check := Check{Name: name, Passed: true}
-	if planned := now.planned(d); len(planned) > 0 {
-		check.Detail = "設計書で変えるクラスに、テストが実行していない行があります。その行を変えるなら、先にテストを足してください:" + orNone(planned)
+	if planned := now.planned(d, config.language()); len(planned) > 0 {
+		check.Detail = "設計書で変えるコードに、テストが実行していない行があります。その行を変えるなら、先にテストを足してください:" + orNone(planned)
 	}
 	return check
 }
 
-// planned は、設計書で変えるとしたクラスのうち、テストが実行していない行を返す。
-func (b *baseline) planned(d design) []string {
-	text := d[changeSection] + d[classesSection]
+// planned は、設計書で変えるとしたコードのうち、テストが実行していない行を返す。
+func (b *baseline) planned(d design, lang *language) []string {
+	text := d[changeSection] + d[codeSection]
 	var found []string
 	for f, lines := range b.Missed {
-		class := strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))
-		if len(lines) > 0 && regexp.MustCompile(`(^|[^\p{L}\p{N}_])`+regexp.QuoteMeta(class)+`($|[^\p{L}\p{N}_])`).MatchString(text) {
+		if len(lines) > 0 && regexp.MustCompile(`(^|[^\p{L}\p{N}_])`+regexp.QuoteMeta(lang.nameInDesign(f))+`($|[^\p{L}\p{N}_])`).MatchString(text) {
 			found = append(found, f+": "+lineRanges(lines))
 		}
 	}
@@ -183,6 +178,25 @@ func touchedLines(root, baseCommit, tree string) (map[string][]int, error) {
 		}
 	}
 	return touched, nil
+}
+
+// jvmMissedLines は、JaCoCoのパッケージごとの記録を、ファイルのパスごとに直す。
+func jvmMissedLines(root, reportPath string, files []string) (map[string][]int, error) {
+	byPackage, err := missedLines(reportPath)
+	if err != nil {
+		return nil, err
+	}
+	missed := map[string][]int{}
+	for _, f := range files {
+		key, err := reportKey(root, f)
+		if err != nil {
+			return nil, err
+		}
+		if lines, ok := byPackage[key]; ok {
+			missed[f] = lines
+		}
+	}
+	return missed, nil
 }
 
 // reportKey は、カバレッジのレポートでのファイルの呼び名（パッケージとファイル名）を返す。

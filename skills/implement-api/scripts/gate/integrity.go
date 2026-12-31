@@ -17,7 +17,7 @@ func criteriaFiles(root string, config *Config) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	files = append(files, configPath)
+	files = append(files, config.language().configPath)
 	for _, p := range config.ProtectedFiles {
 		matched, err := listFiles(root, ":(glob)"+p)
 		if err != nil {

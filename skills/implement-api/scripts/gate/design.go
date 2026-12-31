@@ -19,14 +19,14 @@ const (
 	apiSection           = "API"
 	authorizationSection = "認可"
 	flowSection          = "処理の流れ"
-	classesSection       = "変更するクラス"
+	codeSection          = "変更するコード"
 	rulesSection         = "適用するルール"
 	splitSection         = "MRの分け方"
 	decisionsSection     = "決定事項"
 )
 
 // requiredSections は、承認を得る前に埋まっている必要がある節。決定事項は、承認の後に書く。
-var requiredSections = []string{"目的", causeSection, apiSection, authorizationSection, flowSection, "エラー", classesSection,
+var requiredSections = []string{"目的", causeSection, apiSection, authorizationSection, flowSection, "エラー", codeSection,
 	rulesSection, "テスト観点", splitSection}
 
 // approvedSections は、承認の後に変えるなら、もう一度承認が必要な節。
@@ -188,9 +188,13 @@ func leadOf(line string) string {
 
 // knownRuleIDs は、共通ルールと、規約の文書（同じフォルダの詳細を含む）に書かれたIDを集める。
 func knownRuleIDs(root string, config *Config) (known, prefixes map[string]bool, err error) {
-	files, err := filepath.Glob(filepath.Join(referencesDir, "*.md"))
-	if err != nil {
-		return nil, nil, err
+	var files []string
+	for _, p := range config.language().ruleFiles {
+		matched, err := filepath.Glob(p)
+		if err != nil {
+			return nil, nil, err
+		}
+		files = append(files, matched...)
 	}
 	if len(files) == 0 {
 		return nil, nil, errors.New("プラグインの共通ルールが見つかりません。go run の -C に、ゲートのフォルダを指定してください")
