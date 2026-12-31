@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -210,4 +211,25 @@ func mustRead(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// Spring Boot版と同じIDのルールは、文も同じにする。片方だけを直すと、同じIDが違う意味になるため。
+func TestGoRulesMatchCommonRules(t *testing.T) {
+	const goRules = "../../../implement-go-api/references/go-rules.md"
+	row := regexp.MustCompile(`(?m)^\| ((?:CM|VA|EV)-\d+) \| (.+) \|$`)
+	common := map[string]string{}
+	for _, name := range []string{"common-rules.md", "validation.md", "events.md"} {
+		for _, m := range row.FindAllStringSubmatch(mustRead(t, referencesDir+"/"+name), -1) {
+			common[m[1]] = m[2]
+		}
+	}
+	rules := row.FindAllStringSubmatch(mustRead(t, goRules), -1)
+	if len(rules) == 0 {
+		t.Fatal("ルールが見つかりません")
+	}
+	for _, m := range rules {
+		if common[m[1]] != m[2] {
+			t.Errorf("%s が一致しません\nGo版: %s\n共通: %s", m[1], m[2], common[m[1]])
+		}
+	}
 }
