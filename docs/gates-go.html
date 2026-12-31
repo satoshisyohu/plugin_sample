@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spring Boot版とGo版の比較 - springboot-dev</title>
+<meta name="description" content="springboot-devプラグインの、Spring Boot版とGo版の進め方を左右に並べた比較図。設計、テスト、実装、レビューの担当、G0からG5の各ゲートの検査の違い、失敗したテストの見分け方、同じAPIを作ったときの費用と時間の実測を、白黒とミント色の図と表で説明する。">
+<link rel="stylesheet" href="gates.css">
+</head><body>
+
+<section class="band mint"><h1><span class="phrase">Spring Boot版と</span><span class="phrase">Go版の比較</span></h1>
+<p style="margin-top:20px"><span>段階の順番と、合否をゲートで決めることは同じです。違うのは、テストと検査に使う道具と、「未実装のために失敗した」ことの見分け方です。各段階の詳しい説明は、<a href="gates.html">進め方とゲートの図</a>にあります。</span></p></section>
+
+<section class="band" id="flow"><h2>進め方</h2>
+<p><span>全幅の段階は共通です。左右に分かれた段階だけが違います。</span></p>
+<div class="lanes">
+<div class="human all"><b>依頼</b>「申込みを取り消すAPIを追加して」</div>
+<div class="step fillhead"><b>Spring Boot版</b><code>implement-api</code><p><code>.claude/springboot-dev.json</code>があるリポジトリ。小さな変更は、軽量版の<code>small-change</code>で進める</p></div>
+<div class="step fillhead"><b>Go版</b><code>implement-go-api</code><p><code>.claude/go-dev.json</code>があるリポジトリ。軽量版はなく、小さな変更も同じ手順で進める</p></div>
+<div class="gate all"><span class="no">G0</span><span><b>事前チェック</b>規約と設定がそろっているか</span></div>
+<div class="step ag all"><b>調査</b><span class="who">code-scout（Haiku）</span><p>参考になる既存コードを探す</p></div>
+<div class="step"><b>設計</b><span class="who">進行役</span><p>クラスとメソッドのシグネチャまで決める。入力の検証は、注釈として骨組みに含める</p></div>
+<div class="step"><b>設計</b><span class="who">進行役</span><p>関数のシグネチャと、返すエラーの種類まで決める。入力の検証は処理なので、骨組みに含めない</p></div>
+<div class="gate all"><span class="no">G1</span><span><b>設計</b>必須項目、見込みの行数、ルールIDがそろっているか</span></div>
+<div class="human all"><b>設計の承認</b></div>
+<div class="step ag"><b>テスト</b><span class="who">unit-tester、integration-tester（Sonnet）</span><p>骨組みは例外を投げる。ITは、Springを起動してAPIを呼び出す</p></div>
+<div class="step ag"><b>テスト</b><span class="who">go-unit-tester、go-integration-tester（Sonnet）</span><p>骨組みはエラーを返す。ITは、<code>httptest</code>でサーバーを起動してAPIを呼び出す</p></div>
+<div class="gate all"><span class="no">G2</span><span><b>Red</b>未実装のために失敗するか。合格するとテストを固定</span></div>
+<div class="step ag"><b>実装</b><span class="who">api-implementer（Sonnet）</span><p>テストを変えずに通し、コードを整理する</p></div>
+<div class="step ag"><b>実装</b><span class="who">go-api-implementer（Sonnet）</span><p>テストを変えずに通し、コードを整理する</p></div>
+<div class="gate all"><span class="no">G3</span><span><b>Green</b>規約、全テスト、カバレッジを確かめる</span></div>
+<div class="step ag all"><b>レビュー</b><span class="who">code-reviewer</span><p>5つの観点で、設計書と規約に照らして確かめる</p></div>
+<div class="gate all"><span class="no">G4</span><span><b>レビュー</b>重大な指摘がないか</span></div>
+<div class="step all"><b>報告</b><span class="who">進行役</span><p>コミットとPRは、頼まれたときだけ行う</p></div>
+<div class="gate all end"><span class="no">G5</span><span><b>MRのサイズと内容</b>400行以内、テストを含めて700行以内</span></div>
+</div>
+<ul class="lkey"><li><i></i>進行役が行う</li><li><i class="ag"></i>別のエージェント（サブエージェント）に任せる</li></ul>
+</section>
+
+<section class="band" id="red"><h2>「未実装のための失敗」の見分け方</h2>
+<p><span>テストを先に書く進め方では、G2で、テストが正しい理由で失敗しているかを確かめます。準備の誤りで失敗しているテストは、実装しても成功しないためです。見分け方は、言語によって違います。</span></p>
+<table class="stack"><thead><tr><th>失敗の理由</th><th>Spring Boot版</th><th>Go版</th><th>G2</th></tr></thead><tbody>
+<tr><td><b>未実装</b></td><td>骨組みの例外、期待する値との違い</td><td>骨組みのエラー、期待する値との違い</td><td>合格</td></tr>
+<tr><td><b>テストの準備の誤り</b></td><td>Springの起動の失敗。Groovyでは、存在しないメソッドの参照も</td><td>panic、<code>TestMain</code>の失敗</td><td>不合格</td></tr>
+<tr><td><b>名前や型の誤り</b></td><td>Javaはコンパイルで見つかる。Groovyは実行するまで分からない</td><td>コンパイルで見つかる</td><td>不合格</td></tr>
+<tr><td><b>入力の誤りのテスト</b></td><td>注釈が骨組みにあるため、最初から成功してよい</td><td>検証が未実装のため、失敗する</td><td>合格</td></tr>
+</tbody></table>
+<div class="switch" style="margin-top:26px"><b>Goの骨組みで<code>panic</code>を使わない理由</b><p>1件のpanicで、同じパッケージの残りのテストが実行されなくなります。失敗すべきテストが、失敗したかどうかを確かめられません。Javaの例外は、1件のテストだけを失敗させます。</p></div>
+</section>
+
+<section class="band" id="gates"><h2>ゲートごとの違い</h2>
+<p><span>ゲートのコマンドは1つで、設定ファイルの名前から言語を判断します。ここにない検査は、どちらも同じです。違いは<code class="src">language.go</code>と<code class="src">golang.go</code>にあります。</span></p>
+<table class="stack"><thead><tr><th>ゲート</th><th>確かめること</th><th>Spring Boot版</th><th>Go版</th></tr></thead><tbody>
+<tr><td><b>G0</b></td><td>層の依存の検証手段がある</td><td>ArchUnitのテストを自動で見つける</td><td><code>protectedFiles</code>に、検証する設定かテストが書かれている</td></tr>
+<tr><td><b>G1</b></td><td>ルールIDが実在する</td><td><code>common-rules.md</code>など5つの文書</td><td><code>go-rules.md</code>など。言語によらないルールは、同じIDと同じ文</td></tr>
+<tr><td><b>G2</b></td><td>コンパイルできる</td><td><code>compileJava</code>など</td><td><code>go vet ./...</code></td></tr>
+<tr><td><b>G2</b></td><td>実行するテスト</td><td>変更したテストに絞れる。既存のテストはG3で確かめる</td><td>常に全テスト</td></tr>
+<tr><td><b>G2、G3</b></td><td>テストの結果</td><td>JUnit形式のXML。UTとITを別のコマンドにできる</td><td><code>go test -json</code>の出力。UTとITは1つのコマンド</td></tr>
+<tr><td><b>G2、G3</b></td><td>テストの固定</td><td><code>src/test</code>などのフォルダ</td><td><code>*_test.go</code>と<code>testdata</code></td></tr>
+<tr><td><b>G3</b></td><td>無効化が増えていない</td><td><code>@Disabled</code>など</td><td><code>t.Skip</code>など</td></tr>
+<tr><td><b>G3</b></td><td>カバレッジ</td><td>JaCoCoの行の割合</td><td><code>-coverprofile</code>の文の割合</td></tr>
+<tr><td><b>G4、G5</b></td><td>レビュー、行数、コミット</td><td colspan="2">同じ</td></tr>
+</tbody></table>
+</section>
+
+<section class="band" id="result"><h2>同じAPIを作った結果</h2>
+<p><span>「申込みを取り消すAPI」を、同じ依頼文で1回ずつ作りました（2026年12月31日）。進行役とレビューはOpus 5.5、テストと実装はSonnet 5.5、調査はHaiku 5.5です。</span></p>
+<h3>かかった時間</h3>
+<div class="bars">
+<div><span><b>Spring Boot版</b><br>17分16秒</span><div class="bar" aria-hidden="true"><i style="width:35.5%">6分8秒</i><i class="m" style="width:44.3%">7分39秒</i><i class="g2" style="width:20.2%">3分29秒</i></div></div>
+<div><span><b>Go版</b><br>9分40秒</span><div class="bar" aria-hidden="true"><i style="width:22.8%">3分56秒</i><i class="m" style="width:31.4%">5分25秒</i><i class="g2" style="width:1.8%"></i></div></div>
+</div>
+<ul class="lkey"><li><i></i>調査と設計</li><li><i class="m"></i>テスト、実装、レビュー</li><li><i class="g2"></i>ゲートの実行（Go版は20秒）</li></ul>
+<table class="stack"><thead><tr><th>比べたこと</th><th>Spring Boot版</th><th>Go版</th></tr></thead><tbody>
+<tr><td><b>費用</b></td><td>$4.12</td><td>$3.03</td></tr>
+<tr><td><b>設計までの費用</b></td><td>$1.85</td><td>$1.34</td></tr>
+<tr><td><b>変更した行数</b></td><td>753行（本体203、テスト550）</td><td>592行（本体132、テスト460）</td></tr>
+<tr><td><b>G2の1回の時間</b></td><td>70秒</td><td>11秒</td></tr>
+<tr><td><b>G3の1回の時間</b></td><td>72秒</td><td>8秒</td></tr>
+<tr><td><b>G2で失敗した新しいテスト</b></td><td>15件。ほかの11件は、入力の検証などで最初から成功</td><td>29件。入力の検証も、失敗してから実装した</td></tr>
+<tr><td><b>不合格</b></td><td colspan="2">G1で1回ずつ。500のエラーが、ITのケース表に書かれていなかった</td></tr>
+<tr><td><b>途中の停止</b></td><td>G2の後に、700行を超える見込みとなり、利用者に判断を求めた</td><td>なし</td></tr>
+<tr><td><b>レビューの指摘</b></td><td>0件</td><td>軽微1件。同時更新を検出する分岐を、どのテストも通らない</td></tr>
+<tr><td><b>仕込んだ不具合の検出</b></td><td>10件中10件</td><td>10件中9件。見逃したのは、同時更新の検出を外したもの</td></tr>
+</tbody></table>
+<div class="switch" style="margin-top:26px"><b>この結果から言えること、言えないこと</b>
+<p>ゲートの実行時間の差は、テストの起動とビルドの速さによるもので、やり直すたびに積み重なります。Spring Boot版は、途中の停止の後にG2をもう1回実行したため、その約67秒も含みます。</p>
+<p>費用の差は、言語だけによるものとは言えません。サンプルの大きさが違うためです。既存の本体は、Spring Boot版が1,764行、Go版が806行で、規約の文書もSpring Boot版が約7倍あります。それぞれ1回の結果なので、偶然の差も含みます。</p>
+<p>Go版が見逃した不具合は、サンプルのDB（SQLite）が、更新の処理を1つずつ実行する設定だったためです。同時に送っても検出の分岐を通りません。DBの設定による差で、Goのテストの書き方による差ではありません。</p></div>
+</section>
+<script>
+{for(const c of document.querySelectorAll('.stack td'))c.dataset.l=c.colSpan>1?'共通':c.closest('table').rows[0].cells[c.cellIndex].textContent}
+</script>
+</body></html>

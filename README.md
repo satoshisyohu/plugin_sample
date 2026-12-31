@@ -2,7 +2,7 @@
 
 Spring BootとGoのREST APIを、リポジトリの規約に沿って、設計、テスト（単体と結合）、実装、レビューの順に進めるClaude Codeのプラグインです。各段階の合否は、AIの報告ではなく、Goで書いたゲートコマンドが判定します。
 
-- 全体の流れ：[進め方とゲートの図](https://satoshisyohu.github.io/plugin_sample/gates.html)
+- 全体の流れ：[進め方とゲートの図](https://satoshisyohu.github.io/plugin_sample/gates.html)、[Spring Boot版とGo版の比較](https://satoshisyohu.github.io/plugin_sample/gates-go.html)
 - 設計の考え方と、設定の詳細：[設計方針](docs/design-policy.md)
 
 層の構成はリポジトリごとに違ってかまいません。規約とコマンドは各リポジトリに置き、設定ファイルでプラグインに伝えます。
@@ -118,7 +118,7 @@ GoのAPIでは、変更の大きさにかかわらず `implement-go-api` で進�
 ## このリポジトリを変更する場合
 
 - コミットメッセージは、[Conventional Commits](skills/implement-api/references/commits.md)の形式で、日本語で書く。
-- ゲート、hook、担当の役割を変えるときは、図（`docs/gates.html`）も直す。
+- ゲート、hook、担当の役割を変えるときは、図（`docs/gates.html` と `docs/gates-go.html`）も直す。
 - 共通ルールの文を変えるときは、Go版の `go-rules.md` にある同じIDの文も直す（一致しないと、テストが失敗する）。
 - PRを出す前に、次の確認を行う。
 
