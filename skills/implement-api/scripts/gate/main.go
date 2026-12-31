@@ -262,6 +262,9 @@ func runGate(command, root, workDir string, config *Config, state *State, opts o
 		if err := removeReview(workDir); err != nil {
 			return []Check{newCheck("前回のレビューの削除", err)}
 		}
+		if err := os.RemoveAll(filepath.Join(logDir, failuresDir)); err != nil {
+			return []Check{newCheck("前回の失敗の削除", err)}
+		}
 		checks := greenChecks(root, logDir, tree, config, state)
 		if allPassed(checks) {
 			state.VerifiedTree = tree

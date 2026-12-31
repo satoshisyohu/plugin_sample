@@ -28,6 +28,7 @@ func newGolang() *language {
 		validate:          validateGo,
 		checkArchitecture: checkGoArchitecture,
 		runTests:          runGoTests,
+		cause:             goCause,
 		coverage:          readStatementCoverage,
 		unit:              "文",
 		missedLines:       goMissedLines,
@@ -77,7 +78,7 @@ type testEvent struct {
 }
 
 // runGoTests は、テストの結果を、コマンドの出力（go test -json）から読む。
-// JSONのままでは読みにくいため、ログには元の形の出力を残し、失敗したテストの出力だけを示す。
+// JSONのままでは読みにくいため、ログには元の形の出力を残す。
 func runGoTests(root, logDir, name, command, _ string) (testRun, error) {
 	module, err := modulePath(root)
 	if err != nil {
@@ -94,16 +95,7 @@ func runGoTests(root, logDir, name, command, _ string) (testRun, error) {
 		return run, writeErr
 	}
 	if !run.command.Passed {
-		var failed strings.Builder
-		for _, c := range run.results {
-			for _, f := range c.Failures {
-				fmt.Fprintf(&failed, "%s\n%s\n", c, head(f.Text, 20)) // panicの後には、長いスタックトレースが続く
-			}
-		}
-		if failed.Len() == 0 {
-			failed.WriteString(tail(plain.String(), 40))
-		}
-		run.command.Detail = command + "\n" + head(failed.String(), 80)
+		run.command.Detail = command + "\n" + tail(plain.String(), 40)
 	}
 	return run, err
 }
@@ -145,6 +137,7 @@ func readGoResults(root, module string, raw []byte, plain *strings.Builder) ([]t
 
 	files := map[string]string{}
 	failedIn := map[string]bool{}
+	panics := map[key]string{} // サブテストのpanicは、親のテストの出力に記録される
 	var cases []testCase
 	for _, k := range order {
 		// 途中で止まったテストには、結果の行がないことがある。
@@ -158,6 +151,9 @@ func readGoResults(root, module string, raw []byte, plain *strings.Builder) ([]t
 			}
 		}
 		if k.test == "" || hasSub && (!failed || explained) {
+			if text := output[k].String(); k.test != "" && strings.Contains(text, "\npanic: ") {
+				panics[k] = text
+			}
 			continue
 		}
 		c := testCase{Name: k.test, Class: k.pkg, File: goTestFile(root, module, k.pkg, k.test, files)}
@@ -168,6 +164,14 @@ func readGoResults(root, module string, raw []byte, plain *strings.Builder) ([]t
 			c.Skipped = &struct{}{}
 		}
 		cases = append(cases, c)
+	}
+	for k, text := range panics {
+		for i := len(cases) - 1; i >= 0; i-- { // panicの後は実行されないため、最後に失敗したサブテストが原因になる
+			if c := &cases[i]; c.Class == k.pkg && strings.HasPrefix(c.Name, k.test+"/") && c.failed() {
+				c.Failures[0].Text += text
+				break
+			}
+		}
 	}
 	for _, k := range order {
 		if k.test == "" && action[k] == "fail" && !failedIn[k.pkg] {

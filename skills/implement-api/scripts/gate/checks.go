@@ -142,6 +142,9 @@ func greenChecks(root, logDir, tree string, config *Config, state *State) []Chec
 		return append(checks, newCheck("coverage", err))
 	}
 	unit, err := config.language().runTests(root, logDir, "unitTest", config.Commands.UnitTest, config.TestResults)
+	if !unit.command.Passed {
+		explainFailures(root, logDir, config.Commands.UnitTest, &unit, config, state)
+	}
 	checks = append(checks, unit.command)
 	if !unit.command.Passed {
 		return checks
@@ -152,6 +155,9 @@ func greenChecks(root, logDir, tree string, config *Config, state *State) []Chec
 	integration := unit
 	if config.separateIntegration() {
 		integration, err = config.language().runTests(root, logDir, "integrationTest", config.Commands.IntegrationTest, config.IntegrationTestResults)
+		if !integration.command.Passed {
+			explainFailures(root, logDir, config.Commands.IntegrationTest, &integration, config, state)
+		}
 		checks = append(checks, integration.command)
 		if !integration.command.Passed {
 			return checks

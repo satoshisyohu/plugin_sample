@@ -23,6 +23,8 @@ type language struct {
 	// checkArchitecture は、層の依存を検証する手段が用意されているかを確かめる。
 	checkArchitecture func(root string, c *Config) error
 	runTests          func(root, logDir, name, command, resultsDir string) (testRun, error)
+	// cause は、失敗の出力から、原因の手がかりを読み取る。mainFiles は、本体のコードのファイル。
+	cause func(root string, f testFailure, mainFiles []string) failureCause
 	// coverage は、テストが実行した数と、対象の数を返す。
 	coverage func(reportPath string) (covered, total int, err error)
 	unit     string // カバレッジを数える単位
@@ -49,6 +51,7 @@ func init() {
 		validate:          validateJVM,
 		checkArchitecture: checkArchUnit,
 		runTests:          runTests,
+		cause:             jvmCause,
 		coverage:          readLineCoverage,
 		unit:              "行",
 		missedLines:       jvmMissedLines,

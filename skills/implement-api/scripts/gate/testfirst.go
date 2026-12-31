@@ -297,6 +297,7 @@ type testCase struct {
 }
 
 type testFailure struct {
+	Type    string `xml:"type,attr"`
 	Message string `xml:"message,attr"`
 	Text    string `xml:",chardata"`
 }
