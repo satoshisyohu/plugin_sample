@@ -213,7 +213,7 @@ func mustRead(t *testing.T, path string) string {
 	return string(data)
 }
 
-// Spring Boot版と同じIDのルールは、文も同じにする。片方だけを直すと、同じIDが違う意味になるため。
+// 共通ルールと同じIDのルールは、文も同じにする。片方だけを直すと、同じIDが違う意味になるため。
 func TestGoRulesMatchCommonRules(t *testing.T) {
 	const goRules = "../../../implement-go-api/references/go-rules.md"
 	row := regexp.MustCompile(`(?m)^\| ((?:CM|VA|EV)-\d+) \| (.+) \|$`)
@@ -230,6 +230,24 @@ func TestGoRulesMatchCommonRules(t *testing.T) {
 	for _, m := range rules {
 		if common[m[1]] != m[2] {
 			t.Errorf("%s が一致しません\nGo版: %s\n共通: %s", m[1], m[2], common[m[1]])
+		}
+	}
+}
+
+// 2つのスキルの手順は、「ゲートの実行」から後を同じ文にする。言語による違いは、その前の表と決まりに書く。
+func TestGoSkillMatchesProcedure(t *testing.T) {
+	procedure := func(path string) string {
+		_, body, ok := strings.Cut(mustRead(t, path), "\n## ゲートの実行\n")
+		if !ok {
+			t.Fatalf("%s に「ゲートの実行」がありません", path)
+		}
+		return strings.ReplaceAll(body, "../implement-api/", "")
+	}
+	common := strings.Split(procedure("../../SKILL.md"), "\n")
+	goSkill := strings.Split(procedure("../../../implement-go-api/SKILL.md"), "\n")
+	for i := range max(len(common), len(goSkill)) {
+		if i >= len(common) || i >= len(goSkill) || common[i] != goSkill[i] {
+			t.Fatalf("「ゲートの実行」から%d行目が一致しません", i)
 		}
 	}
 }

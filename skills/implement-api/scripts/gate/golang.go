@@ -19,7 +19,7 @@ func newGolang() *language {
 	return &language{
 		configPath: ".claude/go-dev.json",
 		extensions: []string{".go"},
-		// 言語によらないルールは、Spring Boot版と同じ文書を使う。
+		// files.md と external-calls.md は、言語によらない共通の文書。
 		ruleFiles:         []string{"../../../implement-go-api/references/*.md", referencesDir + "/external-calls.md", referencesDir + "/files.md"},
 		disabled:          regexp.MustCompile(`\b(?:t|b|tb|f|T\(\))\.Skip(?:f|Now)?\(`), // json.Decoder の Skip などと間違えない
 		setupErrors:       []string{"\npanic: ", packageFailure},
