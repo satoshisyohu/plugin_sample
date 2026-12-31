@@ -71,6 +71,7 @@ func TestGoRedFailures(t *testing.T) {
 	const setup = "未実装とは別の原因で失敗しています（panic、"
 	for name, tc := range map[string]struct{ file, code, want string }{
 		"panic":        {"calc/c_test.go", strings.Replace(testOfC, "t.Errorf(\"C() = %d\", got)", "panic(\"boom\")", 1), setup},
+		"サブテストのpanic":  {"calc/c_test.go", "package calc\n\nimport \"testing\"\n\nfunc TestC(t *testing.T) {\n\tt.Run(\"x\", func(t *testing.T) { panic(\"boom\") })\n}\n", setup + "TestMain、テストの準備。panicは、同じパッケージの残りのテストも止めます）:\n- example.com/app/calc > TestC/x"},
 		"TestMainの失敗":  {"calc/c_test.go", "package calc\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestMain(m *testing.M) { os.Exit(1) }\n", setup},
 		"既存のテストが失敗":    {"calc/calc.go", strings.Replace(calcGo, "return 1", "return 0", 1) + stubC, "変更していないテストが失敗しています:\n- example.com/app/calc > TestCalc/古い_動作\n"},
 		"コンパイル":        {"calc/c_test.go", strings.Replace(testOfC, "C()", "D()", 1), "[NG] g2: compile"},
@@ -97,7 +98,7 @@ func TestGoRedFailures(t *testing.T) {
 
 func TestGoGreenFailures(t *testing.T) {
 	for name, tc := range map[string]struct{ file, code, want string }{
-		"テスト失敗":   {"calc/calc.go", calcGo + stubC, "example.com/app/calc > TestC\n=== RUN   TestC\n    c_test.go:7: C() = 0\n"},
+		"テスト失敗":   {"calc/calc.go", calcGo + stubC, "[1] 1件 / 1ファイル、本体の行は不明\n    c_test.go:7: C() = 0\n    例: example.com/app/calc > TestC\n"},
 		"無効化":     {"calc/calc.go", calcGo + doneC, "c_test.go: テストの無効化が増えています（0件→1件）"},
 		"テストの変更":  {"calc/c_test.go", testOfC + "\n", "c_test.go（変更）"},
 		"テストデータ":  {"calc/testdata/a.json", "{}", "a.json（追加）"},
@@ -124,6 +125,21 @@ func TestGoGreenFailures(t *testing.T) {
 			}
 			expect(t, root, "g3", code, tc.want)
 		})
+	}
+}
+
+// panicした本体の行と、そのために実行されなかったテストを、1つの候補にまとめる。
+func TestGoPanicIsLocated(t *testing.T) {
+	root := newGoProject(t)
+	start(t, root)
+	write(t, root, "calc/calc.go", calcGo+stubC)
+	write(t, root, "calc/c_test.go", "package calc\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {\n\tt.Parallel()\n\tC()\n}\n\nfunc TestC(t *testing.T) {\n\tt.Run(\"x\", func(t *testing.T) {\n\t\tif got, _ := C(); got != 7 {\n\t\t\tt.Fatal(got)\n\t\t}\n\t})\n}\n")
+	expect(t, root, "g2", exitPass, "")
+	write(t, root, "calc/calc.go", calcGo+"\nfunc C() (int, error) {\n\tvar p *int\n\treturn *p, nil\n}\n")
+	expect(t, root, "g3", exitFail, "原因の候補 1つ（まとめ方は目安）\n[1] 2件 / 1ファイル、calc/calc.go:14\n    panic: runtime error: invalid memory address or nil pointer dereference\n")
+	got := mustRead(t, filepath.Join(root, ".work/T-1/gates/failures/1.md"))
+	if !strings.Contains(got, "  - TestC/x\n  - TestB（別の失敗のために、実行されていない）\n") {
+		t.Error(got)
 	}
 }
 

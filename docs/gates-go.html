@@ -47,7 +47,7 @@
 </section>
 
 <section class="band" id="gates"><h2>ゲートごとの違い</h2>
-<p><span>ゲートのコマンドは1つで、設定ファイルの名前から言語を判断します。ここにない検査は、どちらも同じです。違いは<code class="src">language.go</code>と<code class="src">golang.go</code>にあります。</span></p>
+<p><span>ゲートのコマンドは1つで、設定ファイルの名前から言語を判断します。ここにない検査は、どちらも同じです。違いは<code class="src">language.go</code>と<code class="src">golang.go</code>、<code class="src">failures.go</code>にあります。</span></p>
 <table class="stack"><thead><tr><th>ゲート</th><th>確かめること</th><th>Spring Boot版</th><th>Go版</th></tr></thead><tbody>
 <tr><td><b>G0</b></td><td>層の依存の検証手段がある</td><td>ArchUnitのテストを自動で見つける</td><td><code>protectedFiles</code>に、検証する設定かテストが書かれている</td></tr>
 <tr><td><b>G1</b></td><td>ルールIDが実在する</td><td><code>common-rules.md</code>など5つの文書</td><td><code>go-rules.md</code>など。言語によらないルールは、同じIDと同じ文</td></tr>
@@ -56,6 +56,7 @@
 <tr><td><b>G2、G3</b></td><td>テストの結果</td><td>JUnit形式のXML。UTとITを別のコマンドにできる</td><td><code>go test -json</code>の出力。UTとITは1つのコマンド</td></tr>
 <tr><td><b>G2、G3</b></td><td>テストの固定</td><td><code>src/test</code>などのフォルダ</td><td><code>*_test.go</code>と<code>testdata</code></td></tr>
 <tr><td><b>G3</b></td><td>無効化が増えていない</td><td><code>@Disabled</code>など</td><td><code>t.Skip</code>など</td></tr>
+<tr><td><b>G3</b></td><td>失敗したテストを、原因の候補ごとにまとめる</td><td>最も内側の例外と、本体の行</td><td><code>panic</code>か競合と、本体の行</td></tr>
 <tr><td><b>G3</b></td><td>カバレッジ</td><td>JaCoCoの行の割合</td><td><code>-coverprofile</code>の文の割合</td></tr>
 <tr><td><b>G4、G5</b></td><td>レビュー、行数、コミット</td><td colspan="2">同じ</td></tr>
 </tbody></table>
