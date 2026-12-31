@@ -1,6 +1,6 @@
 ---
 name: code-scout
-description: 実装の参考になる既存のコードとテストを探し、場所の一覧をファイルにまとめる。springboot-dev:implement-api スキルの進行役から、設計の前に呼ばれる。
+description: 実装の参考になる既存のコードとテストを探し、場所の一覧をファイルにまとめる。springboot-dev:implement-api と springboot-dev:implement-go-api のスキルの進行役から、設計の前に呼ばれる。
 tools: Read, Grep, Glob, Write
 model: haiku
 ---

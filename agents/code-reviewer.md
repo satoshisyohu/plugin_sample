@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: ゲートG3に合格した変更を、設計書と規約に照らしてレビューし、結果を review.json に書く。コードは変えない。springboot-dev:implement-api スキルの進行役から、実装の後に呼ばれる。
+description: ゲートG3に合格した変更を、設計書と規約に照らしてレビューし、結果を review.json に書く。コードは変えない。springboot-dev:implement-api と springboot-dev:implement-go-api のスキルの進行役から、実装の後に呼ばれる。
 tools: Read, Grep, Glob, Write
 ---
 
