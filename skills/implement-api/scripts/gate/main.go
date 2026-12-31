@@ -44,7 +44,7 @@ func main() {
 func run(args []string, out io.Writer) int {
 	fs := flag.NewFlagSet("gate", flag.ContinueOnError)
 	fs.SetOutput(out)
-	project := fs.String("project", "", "Spring Bootプロジェクトのルート（必須）")
+	project := fs.String("project", "", "プロジェクトのルート（必須）")
 	noBehaviorChange := fs.Bool("no-behavior-change", false, "G2で、動作を変えない変更として判定する")
 	small := fs.Bool("small", false, "G0で、小さな変更のための軽量版として始める")
 	target := fs.String("target", "", "G5の比較先。積み重ねたPRで、1つ前のブランチを指定する")
@@ -239,7 +239,7 @@ func runGate(command, root, workDir string, config *Config, state *State, opts o
 		if opts.noBehaviorChange {
 			d, err := loadDesign(workDir)
 			if err == nil {
-				err = errors.Join(d.checkNoBehaviorChange(), removeOldReport(filepath.Join(root, config.Coverage.Report)))
+				err = errors.Join(d.checkNoBehaviorChange(), removeOldReport(filepath.Join(root, config.Coverage.Report), config))
 			}
 			if err != nil {
 				return []Check{newCheck("動作を変えない変更", err)}

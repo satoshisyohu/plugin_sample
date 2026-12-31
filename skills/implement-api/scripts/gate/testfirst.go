@@ -38,14 +38,14 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 	integrationCommand, integrationOnly := narrowed(config.Commands.IntegrationTest, config.Commands.IntegrationTestOnly, filter)
 
 	// テストが失敗するとコマンドも失敗するため、終了コードではなく結果のファイルで判定する。
-	unit, err := runTests(root, logDir, "red", unitCommand, config.TestResults)
+	unit, err := config.language().runTests(root, logDir, "red", unitCommand, config.TestResults)
 	if err != nil && !(unitOnly && unit.noneMatched()) {
 		return []Check{compile, {Name: "テスト結果", Detail: err.Error() + "\n" + unit.command.Detail, Log: unit.command.Log}}
 	}
 	integration, results, log := unit, unit.results, unit.command.Log
 	if config.separateIntegration() {
 		// UTが未実装のために失敗していても、結合テストは実行する。
-		integration, err = runTests(root, logDir, "red-integration", integrationCommand, config.IntegrationTestResults)
+		integration, err = config.language().runTests(root, logDir, "red-integration", integrationCommand, config.IntegrationTestResults)
 		// 結合テストがまだ1件もないリポジトリでは、コマンドが成功しても結果は出力されない。
 		if err != nil && !(errors.Is(err, errNoResults) && integration.command.Passed) && !(integrationOnly && integration.noneMatched()) {
 			return []Check{compile, {Name: "テスト結果", Detail: err.Error() + "\n" + integration.command.Detail, Log: integration.command.Log}}
@@ -56,11 +56,11 @@ func redChecks(root, logDir string, config *Config, state *State, noBehaviorChan
 
 	var alreadyPassing []string
 	if !noBehaviorChange && !state.RedConfirmed {
-		alreadyPassing = newPassingTests(root, state.BaseCommit, results, changed)
+		alreadyPassing = newPassingTests(root, state.BaseCommit, results, changed, config.language())
 	}
 
 	checks := []Check{compile, checkIntegrationTests(filepath.Dir(logDir), state.TaskID, integration.results)}
-	for _, c := range judgeRed(results, changed, alreadyPassing, state.RedConfirmed, noBehaviorChange) {
+	for _, c := range judgeRed(results, changed, alreadyPassing, state.RedConfirmed, noBehaviorChange, config.language()) {
 		c.Log = log
 		checks = append(checks, c)
 	}
@@ -132,7 +132,7 @@ func (r testRun) noneMatched() bool {
 	return err == nil && len(r.results) == 0 && strings.Contains(string(output), "No tests found for given includes")
 }
 
-func judgeRed(results []testCase, changed, alreadyPassing []string, redConfirmed, noBehaviorChange bool) []Check {
+func judgeRed(results []testCase, changed, alreadyPassing []string, redConfirmed, noBehaviorChange bool, lang *language) []Check {
 	var unexpected, brokenSetup []string
 	red := 0
 	for _, r := range results {
@@ -142,7 +142,7 @@ func judgeRed(results []testCase, changed, alreadyPassing []string, redConfirmed
 		switch {
 		case noBehaviorChange || !r.definedIn(changed):
 			unexpected = append(unexpected, r.String())
-		case r.setupFailed():
+		case r.setupFailed(lang.setupErrors):
 			brokenSetup = append(brokenSetup, r.String())
 		default:
 			red++
@@ -155,7 +155,7 @@ func judgeRed(results []testCase, changed, alreadyPassing []string, redConfirmed
 	}
 	checks := []Check{
 		existing,
-		newCheck("テストの準備", listError("未実装とは別の原因で失敗しています（Springの起動、存在しないメソッドや項目の参照）", brokenSetup)),
+		newCheck("テストの準備", listError("未実装とは別の原因で失敗しています（"+lang.setupHint+"）", brokenSetup)),
 	}
 	if noBehaviorChange || redConfirmed {
 		return checks
@@ -173,7 +173,7 @@ func judgeRed(results []testCase, changed, alreadyPassing []string, redConfirmed
 
 // newPassingTests は、追加されたテストのうち、実装の前から成功しているものを返す。
 // 起点のファイルに同じ名前があれば、既存のテストとみなす。名前を持たないパラメーター化テストは、既存のファイルでは区別できないため除く。
-func newPassingTests(root, baseCommit string, results []testCase, changed []string) []string {
+func newPassingTests(root, baseCommit string, results []testCase, changed []string, lang *language) []string {
 	before := map[string]string{}
 	var passing []string
 	for _, r := range results {
@@ -186,17 +186,21 @@ func newPassingTests(root, baseCommit string, results []testCase, changed []stri
 			old, _ = git(root, "show", baseCommit+":./"+file) // 新しいファイルは起点にないため、空になる
 			before[file] = old
 		}
-		name := r.Name
-		if i := strings.IndexAny(name, "(["); i >= 0 {
-			name = strings.TrimSpace(name[:i])
-		}
-		if old != "" && strings.Contains(old, name) {
+		if old != "" && lang.existedIn(r, old) {
 			continue
 		}
 		passing = append(passing, r.String())
 	}
 	sort.Strings(passing)
 	return passing
+}
+
+func jvmExistedIn(c testCase, old string) bool {
+	name := c.Name
+	if i := strings.IndexAny(name, "(["); i >= 0 {
+		name = strings.TrimSpace(name[:i])
+	}
+	return strings.Contains(old, name)
 }
 
 // checkSnapshot（G3）は、G2の後にテストが書き換えられていないことを確かめる。
@@ -311,9 +315,9 @@ var setupErrors = []string{
 	"groovy.lang.MissingPropertyException",
 }
 
-func (c testCase) setupFailed() bool {
+func (c testCase) setupFailed(marks []string) bool {
 	for _, f := range append(append([]testFailure{}, c.Failures...), c.Errors...) {
-		for _, mark := range setupErrors {
+		for _, mark := range marks {
 			if strings.Contains(f.Message+f.Text, mark) {
 				return true
 			}
@@ -329,7 +333,7 @@ func (c testCase) sourceFile(files []string) string {
 	class, _, _ := strings.Cut(c.Class, "$") // @Nested のクラスは、外側のクラスのファイルにある
 	path := "/" + strings.ReplaceAll(class, ".", "/")
 	for _, f := range files {
-		for _, ext := range sourceExtensions {
+		for _, ext := range jvm.extensions {
 			if strings.HasSuffix("/"+f, path+ext) {
 				return f
 			}

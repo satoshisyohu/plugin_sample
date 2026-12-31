@@ -23,7 +23,7 @@ func refactoring(t *testing.T) string {
 	write(t, root, designFile, strings.Replace(validDesign, "| A | 入口 |", "| `Calc` | 計算 |", 1))
 	commit(t, root)
 	start(t, root)
-	expectFlag(t, root, "g2", exitPass, "設計書で変えるクラスに、テストが実行していない行があります。その行を変えるなら、先にテストを足してください:\n- "+calcFile+": 7行目")
+	expectFlag(t, root, "g2", exitPass, "設計書で変えるコードに、テストが実行していない行があります。その行を変えるなら、先にテストを足してください:\n- "+calcFile+": 7行目")
 	return root
 }
 

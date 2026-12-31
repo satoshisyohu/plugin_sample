@@ -20,9 +20,10 @@ var disabledPattern = regexp.MustCompile(`@(?:[\w.]+\.)?(?:Disabled\w*|Ignore|Ig
 func preflight(root, taskID string, config *Config, configErr error, state *State) []Check {
 	checks := []Check{newCheck("設定ファイル", configErr)}
 
+	path := config.language().configPath
 	// 除外されていると、手元では動いても他の人の環境に設定が届かない。
-	if _, err := git(root, "check-ignore", "-q", configPath); err == nil {
-		checks = append(checks, newCheck("設定ファイルの共有", fmt.Errorf("%s がgitの除外対象です。.gitignore に !%s を追加してください。フォルダを .claude/ の形で除外している場合は、.claude/* に変えないと効きません", configPath, configPath)))
+	if _, err := git(root, "check-ignore", "-q", path); err == nil {
+		checks = append(checks, newCheck("設定ファイルの共有", fmt.Errorf("%s がgitの除外対象です。.gitignore に !%s を追加してください。フォルダを .claude/ の形で除外している場合は、.claude/* に変えないと効きません", path, path)))
 	}
 
 	if config != nil {
@@ -50,11 +51,7 @@ func preflight(root, taskID string, config *Config, configErr error, state *Stat
 		checks = append(checks, newCheck("作業用のブランチ", branchErr))
 	}
 
-	archTests, archErr := archUnitTests(root, config)
-	if archErr == nil && len(archTests) == 0 {
-		archErr = errors.New("ArchUnitを使ったテストがありません")
-	}
-	checks = append(checks, newCheck("ArchUnitテスト", archErr))
+	checks = append(checks, newCheck("アーキテクチャの検証", config.language().checkArchitecture(root, config)))
 
 	// 再実行で起点がずれると @Disabled の追加を見逃すため、最初の値を使い続ける。
 	var baseErr error
@@ -89,9 +86,17 @@ func preflight(root, taskID string, config *Config, configErr error, state *Stat
 	return append(checks, newCheck("判定の基準の記録", err))
 }
 
-// archUnitTests は、ArchUnitを使ったテストのファイルを返す。
+func checkArchUnit(root string, config *Config) error {
+	tests, err := archUnitTests(root, config)
+	if err == nil && len(tests) == 0 {
+		err = errors.New("ArchUnitを使ったテストがありません")
+	}
+	return err
+}
+
+// archUnitTests は、ArchUnitを使ったテストのファイルを返す。ほかの言語では空になる。
 func archUnitTests(root string, config *Config) ([]string, error) {
-	files, err := sourceFiles(root)
+	files, err := sourceFiles(root, config)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +128,7 @@ func greenChecks(root, logDir, tree string, config *Config, state *State) []Chec
 	}
 	checks = append(checks,
 		newCheck("テストの変更", checkSnapshot(root, config, state.TestSnapshot)),
-		newCheck("無効化されたテスト", findAddedDisabled(root, state.BaseCommit)),
+		newCheck("無効化されたテスト", findAddedDisabled(root, state.BaseCommit, config)),
 		runCommand(root, logDir, "lint", config.Commands.Lint),
 		runCommand(root, logDir, "architecture", config.Commands.Architecture))
 	for _, c := range checks {
@@ -133,10 +138,10 @@ func greenChecks(root, logDir, tree string, config *Config, state *State) []Chec
 	}
 
 	reportPath := filepath.Join(root, config.Coverage.Report)
-	if err := removeOldReport(reportPath); err != nil {
+	if err := removeOldReport(reportPath, config); err != nil {
 		return append(checks, newCheck("coverage", err))
 	}
-	unit, err := runTests(root, logDir, "unitTest", config.Commands.UnitTest, config.TestResults)
+	unit, err := config.language().runTests(root, logDir, "unitTest", config.Commands.UnitTest, config.TestResults)
 	checks = append(checks, unit.command)
 	if !unit.command.Passed {
 		return checks
@@ -146,7 +151,7 @@ func greenChecks(root, logDir, tree string, config *Config, state *State) []Chec
 	}
 	integration := unit
 	if config.separateIntegration() {
-		integration, err = runTests(root, logDir, "integrationTest", config.Commands.IntegrationTest, config.IntegrationTestResults)
+		integration, err = config.language().runTests(root, logDir, "integrationTest", config.Commands.IntegrationTest, config.IntegrationTestResults)
 		checks = append(checks, integration.command)
 		if !integration.command.Passed {
 			return checks
@@ -158,15 +163,15 @@ func greenChecks(root, logDir, tree string, config *Config, state *State) []Chec
 	}
 	return append(checks,
 		checkIntegrationTests(filepath.Dir(logDir), state.TaskID, integration.results),
-		checkCoverage(reportPath, config.Coverage.Line))
+		checkCoverage(reportPath, config))
 }
 
 // findAddedDisabled は、起点のコミットより無効化の記述が増えたファイルを探す。
-func findAddedDisabled(root, baseCommit string) error {
+func findAddedDisabled(root, baseCommit string, config *Config) error {
 	if baseCommit == "" {
 		return errors.New("起点のコミットが記録されていません")
 	}
-	files, err := sourceFiles(root)
+	files, err := sourceFiles(root, config)
 	if err != nil {
 		return err
 	}
@@ -179,13 +184,14 @@ func findAddedDisabled(root, baseCommit string) error {
 		inBase[f] = true
 	}
 
+	disabled := config.language().disabled
 	var errs []error
 	for _, f := range files {
 		data, err := os.ReadFile(filepath.Join(root, f))
 		if err != nil {
 			return err
 		}
-		now := len(disabledPattern.FindAll(data, -1))
+		now := len(disabled.FindAll(data, -1))
 		if now == 0 {
 			continue
 		}
@@ -195,7 +201,7 @@ func findAddedDisabled(root, baseCommit string) error {
 			if err != nil {
 				return err
 			}
-			before = len(disabledPattern.FindAllString(old, -1))
+			before = len(disabled.FindAllString(old, -1))
 		}
 		if now > before {
 			errs = append(errs, fmt.Errorf("%s: テストの無効化が増えています（%d件→%d件）", f, before, now))
@@ -226,9 +232,9 @@ func readReport(path string) (*jacocoReport, error) {
 }
 
 // removeOldReport は、前回のレポートで合格するのを防ぐ。
-// 設定ミスで無関係なファイルを消さないよう、JaCoCoのレポートだと確認してから消す。
-func removeOldReport(path string) error {
-	if _, err := readReport(path); errors.Is(err, os.ErrNotExist) {
+// 設定ミスで無関係なファイルを消さないよう、カバレッジのレポートだと確認してから消す。
+func removeOldReport(path string, config *Config) error {
+	if _, _, err := config.language().coverage(path); errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
 		return err
@@ -236,23 +242,33 @@ func removeOldReport(path string) error {
 	return os.Remove(path)
 }
 
-func checkCoverage(path string, threshold float64) Check {
-	r, err := readReport(path)
+func checkCoverage(path string, config *Config) Check {
+	lang, threshold := config.language(), config.Coverage.Line
+	covered, total, err := lang.coverage(path)
 	if err != nil {
 		return newCheck("coverage", fmt.Errorf("カバレッジを読めません: %w", err))
 	}
+	if total == 0 {
+		return newCheck("coverage", errors.New("計測対象の"+lang.unit+"がありません"))
+	}
+	return Check{
+		Name:   "coverage",
+		Passed: float64(covered)*100 >= threshold*float64(total),
+		Detail: fmt.Sprintf("%sカバレッジ %d/%d%s（%.2f%%、閾値 %g%%）", lang.unit, covered, total, lang.unit, float64(covered)*100/float64(total), threshold),
+	}
+}
+
+func readLineCoverage(path string) (covered, total int, err error) {
+	r, err := readReport(path)
+	if err != nil {
+		return 0, 0, err
+	}
 	for _, c := range r.Counters {
-		total := c.Missed + c.Covered
-		if c.Type != "LINE" || total == 0 {
-			continue
-		}
-		return Check{
-			Name:   "coverage",
-			Passed: float64(c.Covered)*100 >= threshold*float64(total),
-			Detail: fmt.Sprintf("行カバレッジ %d/%d行（%.2f%%、閾値 %g%%）", c.Covered, total, float64(c.Covered)*100/float64(total), threshold),
+		if c.Type == "LINE" {
+			return c.Covered, c.Missed + c.Covered, nil
 		}
 	}
-	return newCheck("coverage", errors.New("計測対象の行がありません"))
+	return 0, 0, nil
 }
 
 // runCommand は設定ファイルのコマンドを実行し、出力をすべてログに残す。
@@ -300,13 +316,10 @@ func tail(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// sourceExtensions は、本体とテストのコードとして扱うファイルの拡張子。
-var sourceExtensions = []string{".java", ".kt", ".groovy"}
-
 // sourceFiles は、本体とテストのコードのファイルを返す。
-func sourceFiles(root string) ([]string, error) {
+func sourceFiles(root string, config *Config) ([]string, error) {
 	var patterns []string
-	for _, ext := range sourceExtensions {
+	for _, ext := range config.language().extensions {
 		patterns = append(patterns, "*"+ext)
 	}
 	return listFiles(root, patterns...)

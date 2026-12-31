@@ -49,6 +49,8 @@ type Config struct {
 	} `json:"mergeRequest"`
 	// SmallChangeApproval は、軽量版で設計の承認を待つかどうか。省略すると before（待つ）。
 	SmallChangeApproval string `json:"smallChangeApproval"`
+
+	lang *language
 }
 
 const (
@@ -57,20 +59,21 @@ const (
 )
 
 func loadConfig(root string) (*Config, error) {
-	f, err := os.Open(filepath.Join(root, configPath))
+	lang := jvm
+	f, err := os.Open(filepath.Join(root, lang.configPath))
 	if err != nil {
 		return nil, fmt.Errorf("設定ファイルを開けません: %w", err)
 	}
 	defer f.Close()
 
-	var c Config
+	c := Config{lang: lang}
 	dec := json.NewDecoder(f)
 	dec.DisallowUnknownFields() // 項目名の書き間違いを見逃さない
 	if err := dec.Decode(&c); err != nil {
-		return nil, fmt.Errorf("%s を読み込めません: %w", configPath, err)
+		return nil, fmt.Errorf("%s を読み込めません: %w", lang.configPath, err)
 	}
 	if err := c.validate(); err != nil {
-		return nil, fmt.Errorf("%s に不備があります:\n%w", configPath, err)
+		return nil, fmt.Errorf("%s に不備があります:\n%w", lang.configPath, err)
 	}
 	return &c, nil
 }
@@ -106,30 +109,11 @@ func (c *Config) validate() error {
 			errs = append(errs, fmt.Errorf("%s が空です", cmd.name))
 		}
 	}
-	for _, cmd := range []struct{ name, value string }{
-		{"commands.unitTestOnly", c.Commands.UnitTestOnly},
-		{"commands.integrationTestOnly", c.Commands.IntegrationTestOnly},
-	} {
-		if cmd.value != "" && !strings.Contains(cmd.value, testsPlaceholder) {
-			errs = append(errs, fmt.Errorf("%s には、実行するテストが入る場所として %s を書いてください", cmd.name, testsPlaceholder))
-		}
-	}
-	if c.Commands.IntegrationTestOnly != "" && !c.separateIntegration() {
-		errs = append(errs, errors.New("commands.integrationTestOnly は、commands.integrationTest と一緒に指定してください"))
+	if err := c.lang.validate(c); err != nil {
+		errs = append(errs, err)
 	}
 	if c.Coverage.Line <= 0 || c.Coverage.Line > 100 {
 		errs = append(errs, errors.New("coverage.line は0より大きく100以下にしてください"))
-	}
-	if !filepath.IsLocal(c.TestResults) {
-		errs = append(errs, fmt.Errorf("testResults はプロジェクト内の相対パスで指定してください: %q", c.TestResults))
-	}
-	switch separate, results := c.separateIntegration(), c.IntegrationTestResults; {
-	case separate != (results != ""):
-		errs = append(errs, errors.New("commands.integrationTest と integrationTestResults は、両方を指定するか、両方を省略してください"))
-	case separate && !filepath.IsLocal(results):
-		errs = append(errs, fmt.Errorf("integrationTestResults はプロジェクト内の相対パスで指定してください: %q", results))
-	case separate && filepath.Clean(results) == filepath.Clean(c.TestResults):
-		errs = append(errs, errors.New("integrationTestResults には、testResults と別のフォルダを指定してください"))
 	}
 	for _, dir := range c.TestSources {
 		// 本体のコードまでテストとして扱うと、G3で実装の変更をすべて不合格にしてしまう。
@@ -158,6 +142,34 @@ func (c *Config) validate() error {
 	return errors.Join(errs...)
 }
 
+// validateJVM は、Gradleなどの結果のファイルと、範囲を絞るコマンドの指定を確かめる。
+func validateJVM(c *Config) error {
+	var errs []error
+	for _, cmd := range []struct{ name, value string }{
+		{"commands.unitTestOnly", c.Commands.UnitTestOnly},
+		{"commands.integrationTestOnly", c.Commands.IntegrationTestOnly},
+	} {
+		if cmd.value != "" && !strings.Contains(cmd.value, testsPlaceholder) {
+			errs = append(errs, fmt.Errorf("%s には、実行するテストが入る場所として %s を書いてください", cmd.name, testsPlaceholder))
+		}
+	}
+	if c.Commands.IntegrationTestOnly != "" && !c.separateIntegration() {
+		errs = append(errs, errors.New("commands.integrationTestOnly は、commands.integrationTest と一緒に指定してください"))
+	}
+	if !filepath.IsLocal(c.TestResults) {
+		errs = append(errs, fmt.Errorf("testResults はプロジェクト内の相対パスで指定してください: %q", c.TestResults))
+	}
+	switch separate, results := c.separateIntegration(), c.IntegrationTestResults; {
+	case separate != (results != ""):
+		errs = append(errs, errors.New("commands.integrationTest と integrationTestResults は、両方を指定するか、両方を省略してください"))
+	case separate && !filepath.IsLocal(results):
+		errs = append(errs, fmt.Errorf("integrationTestResults はプロジェクト内の相対パスで指定してください: %q", results))
+	case separate && filepath.Clean(results) == filepath.Clean(c.TestResults):
+		errs = append(errs, errors.New("integrationTestResults には、testResults と別のフォルダを指定してください"))
+	}
+	return errors.Join(errs...)
+}
+
 // separateIntegration は、結合テストをUTと別のコマンドで実行するかどうかを返す。
 func (c *Config) separateIntegration() bool {
 	return strings.TrimSpace(c.Commands.IntegrationTest) != ""
@@ -166,11 +178,18 @@ func (c *Config) separateIntegration() bool {
 // isTestFile は、テストの置き場所にあるファイルかどうかを返す。複数のモジュールに分かれた構成にも対応する。
 // 設定を読めなかった場合は、既定の置き場所で判定する。
 func (c *Config) isTestFile(path string) bool {
-	sources := []string{"src/test"}
-	if c != nil && len(c.TestSources) > 0 {
-		sources = c.TestSources
+	var dirs []string
+	if c != nil {
+		dirs = c.TestSources
 	}
-	for _, dir := range sources {
+	return c.language().isTestFile(path, dirs)
+}
+
+func inTestSources(path string, dirs []string) bool {
+	if len(dirs) == 0 {
+		dirs = []string{"src/test"}
+	}
+	for _, dir := range dirs {
 		if strings.Contains("/"+path, "/"+filepath.ToSlash(filepath.Clean(dir))+"/") {
 			return true
 		}
