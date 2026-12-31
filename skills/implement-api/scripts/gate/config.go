@@ -59,7 +59,10 @@ const (
 )
 
 func loadConfig(root string) (*Config, error) {
-	lang := jvm
+	lang, err := findLanguage(root)
+	if err != nil {
+		return nil, err
+	}
 	f, err := os.Open(filepath.Join(root, lang.configPath))
 	if err != nil {
 		return nil, fmt.Errorf("設定ファイルを開けません: %w", err)

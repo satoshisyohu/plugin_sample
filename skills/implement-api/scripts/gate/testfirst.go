@@ -174,19 +174,22 @@ func judgeRed(results []testCase, changed, alreadyPassing []string, redConfirmed
 // newPassingTests は、追加されたテストのうち、実装の前から成功しているものを返す。
 // 起点のファイルに同じ名前があれば、既存のテストとみなす。名前を持たないパラメーター化テストは、既存のファイルでは区別できないため除く。
 func newPassingTests(root, baseCommit string, results []testCase, changed []string, lang *language) []string {
-	before := map[string]string{}
+	type versions struct{ old, now string }
+	files := map[string]versions{}
 	var passing []string
 	for _, r := range results {
 		file := r.sourceFile(changed)
 		if file == "" || r.failed() || r.Skipped != nil {
 			continue
 		}
-		old, ok := before[file]
+		v, ok := files[file]
 		if !ok {
-			old, _ = git(root, "show", baseCommit+":./"+file) // 新しいファイルは起点にないため、空になる
-			before[file] = old
+			v.old, _ = git(root, "show", baseCommit+":./"+file) // 新しいファイルは起点にないため、空になる
+			now, _ := os.ReadFile(filepath.Join(root, file))
+			v.now = string(now)
+			files[file] = v
 		}
-		if old != "" && lang.existedIn(r, old) {
+		if v.old != "" && lang.existedIn(r, v.old, v.now) {
 			continue
 		}
 		passing = append(passing, r.String())
@@ -195,7 +198,7 @@ func newPassingTests(root, baseCommit string, results []testCase, changed []stri
 	return passing
 }
 
-func jvmExistedIn(c testCase, old string) bool {
+func jvmExistedIn(c testCase, old, _ string) bool {
 	name := c.Name
 	if i := strings.IndexAny(name, "(["); i >= 0 {
 		name = strings.TrimSpace(name[:i])
@@ -290,6 +293,7 @@ type testCase struct {
 	Failures []testFailure `xml:"failure"`
 	Errors   []testFailure `xml:"error"`
 	Skipped  *struct{}     `xml:"skipped"`
+	File     string        `xml:"-"` // 結果からファイルが分かる言語だけが入れる
 }
 
 type testFailure struct {
@@ -330,6 +334,12 @@ func (c testCase) definedIn(files []string) bool { return c.sourceFile(files) !=
 
 // sourceFile は、files のうち、テストのクラスを定義しているファイルを返す。なければ空を返す。
 func (c testCase) sourceFile(files []string) string {
+	if c.File != "" {
+		if slices.Contains(files, c.File) {
+			return c.File
+		}
+		return ""
+	}
 	class, _, _ := strings.Cut(c.Class, "$") // @Nested のクラスは、外側のクラスのファイルにある
 	path := "/" + strings.ReplaceAll(class, ".", "/")
 	for _, f := range files {
